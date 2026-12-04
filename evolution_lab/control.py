@@ -11,9 +11,12 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
 from typing import Callable
+
+from .run_manifest import MAX_SAFE_INTEGER, RunManifest
 
 
 class ControlError(ValueError):
@@ -65,7 +68,7 @@ def _name(value, label):
     return value
 
 
-def _int(value, label, *, minimum=0, maximum=2**53-1):
+def _int(value, label, *, minimum=0, maximum=MAX_SAFE_INTEGER):
     if type(value) is not int or not minimum <= value <= maximum:
         raise ControlError(f'invalid {label}')
     return value
@@ -210,6 +213,15 @@ class ControlLedger:
 
     def create(self, run_id, *, manifest, token_limit, step_limit, max_jobs, wall_seconds):
         _name(run_id, 'run_id')
+        token_limit = _int(token_limit, 'token_limit', minimum=1, maximum=self.host_token_cap)
+        step_limit = _int(step_limit, 'step_limit', minimum=1, maximum=self.host_step_cap)
+        max_jobs = _int(max_jobs, 'max_jobs', minimum=1, maximum=self.host_max_jobs)
+        wall_seconds = _int(wall_seconds, 'wall_seconds', minimum=1, maximum=self.host_wall_cap)
+        if type(manifest) is RunManifest:
+            manifest = asdict(manifest)
+            if manifest['budget'] != dict(token_limit=token_limit, step_limit=step_limit,
+                                          max_jobs=max_jobs, wall_seconds=wall_seconds):
+                raise ControlError('manifest budget must match run admission limits')
         if not isinstance(manifest, dict) or not manifest:
             raise ControlError('nonempty manifest required')
         # Only trusted metadata (no credentials or private traces) belongs here.
@@ -219,10 +231,6 @@ class ControlLedger:
             raise ControlError('invalid manifest') from exc
         if len(serialized.encode()) > 65536:
             raise ControlError('manifest too large')
-        token_limit = _int(token_limit, 'token_limit', minimum=1, maximum=self.host_token_cap)
-        step_limit = _int(step_limit, 'step_limit', minimum=1, maximum=self.host_step_cap)
-        max_jobs = _int(max_jobs, 'max_jobs', minimum=1, maximum=self.host_max_jobs)
-        wall_seconds = _int(wall_seconds, 'wall_seconds', minimum=1, maximum=self.host_wall_cap)
         digest = hashlib.sha256(serialized.encode()).hexdigest()
         with self._write() as (db, now, reliable):
             if db.execute('SELECT 1 FROM runs WHERE id=?', (run_id,)).fetchone():

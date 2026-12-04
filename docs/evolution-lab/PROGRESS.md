@@ -60,6 +60,11 @@
 - [x] Added pure selection for DGM's `random`, `score_prop`, `score_child_prop`, `best` and latest (`no_darwin`) strategies. It handles an empty archive, ranks `best` by descending score and accepts only records identified as reviewed training candidates. It leaves the legacy reference entry point unchanged.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_selection.py -v` passed all nine tests. Staged evaluation and upstream baseline orchestration remain open.
 
+## P1 run manifests
+
+- [x] Added immutable, schema-versioned run manifests tied to candidate, model, profile, suite, environment, policy, upstream commit, seed and admission budget. The control ledger rejects a manifest whose budget disagrees with its admission limits.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_run_manifest.py -v` passed all six tests. A trusted preflight still has to verify the referenced content, runtime and hardware.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
