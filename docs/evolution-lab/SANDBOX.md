@@ -17,6 +17,8 @@ The intended supervisor sequence is:
 
 The test suite uses synthetic inspect records, an injected CLI transport, and short local test subprocesses. No Docker daemon is required for these tests. The reviewed fixture image, daemon and runtime compatibility, cgroup and seccomp enforcement, isolated artifact capture, and integration into the live scheduler remain open for target verification and approval.
 
+`execute_snapshot_job()` connects this lifecycle to the ledger. It checks the approved image, fixture, expected snapshot, host policy and preflight pins before reserving a worker slot. The worker polls the ledger for pause or stop even if the request comes from a different process. It passes only an opaque fixture request to the container. After cleanup, the trusted verifier checks the USTAR contents against the pinned snapshot digest. Verified artifacts follow the archive's split rules. An uncertain worker retains its reservation and requires independent cleanup before settlement.
+
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v
 ```

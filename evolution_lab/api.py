@@ -92,6 +92,7 @@ AUDIT_FIELDS = {
     'command.applied': ('id', 'action', 'revision', 'state'),
     'scheduler.changed': ('slots', 'revision'),
     'job.reserved': ('job_id', 'tokens', 'steps', 'deadline'),
+    'job.recovery_required': ('job_id',),
     'job.settled': ('job_id', 'outcome', 'tokens', 'steps', 'unknown_tokens', 'unknown_steps', 'overrun'),
     'budget.violation': ('job_id',),
     'supervisor.idle_verified': ('state',),

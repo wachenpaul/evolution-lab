@@ -10,7 +10,7 @@ import hashlib
 import json
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
@@ -461,6 +461,38 @@ class ControlLedger:
             self._state(db,run_id,'RECOVERY_REQUIRED')
             self._event(db,now,run_id,'recovery.required',{})
             return self._view(db, now, reliable, run_id)
+
+    def mark_worker_uncertain(self, run_id, job_id, *, worker_ref=None):
+        """Close admission and keep one job's reservation until cleanup is verified."""
+        _name(job_id, 'job_id')
+        if worker_ref is not None:
+            _name(worker_ref, 'worker_ref')
+        with self._write() as (db, now, reliable):
+            run = self._run(db, run_id)
+            job = db.execute('SELECT status FROM jobs WHERE run_id=? AND id=?', (run_id, job_id)).fetchone()
+            if job is None or job['status'] not in ('ACTIVE', 'UNKNOWN'):
+                raise ControlError('unknown or already settled job')
+            if job['status'] == 'ACTIVE':
+                db.execute("UPDATE jobs SET status='UNKNOWN' WHERE run_id=? AND id=?", (run_id, job_id))
+                if run['state'] == 'STOPPING':
+                    db.execute('UPDATE runs SET revision=revision+1 WHERE id=?', (run_id,))
+                else:
+                    self._state(db, run_id, 'RECOVERY_REQUIRED')
+                self._event(db, now, run_id, 'job.recovery_required', {'job_id': job_id, 'worker_ref': worker_ref})
+            return self._view(db, now, reliable, run_id)
+
+    def worker_may_continue(self, run_id, job_id):
+        """Fast fail-closed worker poll, independent of the management process."""
+        uri = Path(self.path).resolve().as_uri() + '?mode=ro'
+        try:
+            with closing(sqlite3.connect(uri, uri=True, timeout=.05)) as db:
+                row = db.execute(
+                    'SELECT runs.state, jobs.status FROM runs JOIN jobs ON runs.id=jobs.run_id '
+                    'WHERE runs.id=? AND jobs.id=?', (run_id, job_id),
+                ).fetchone()
+                return row in (('RUNNING', 'ACTIVE'), ('DRAINING', 'ACTIVE'))
+        except sqlite3.Error:
+            return False
 
     def jobs(self, run_id, *, after='', limit=None):
         if limit is not None:
