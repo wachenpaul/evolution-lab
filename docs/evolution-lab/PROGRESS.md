@@ -8,6 +8,7 @@
 - [x] Added standalone read-only preflight and bounded synthetic endpoint bake-off; no agent execution.
 - [x] 20 tests passed on Python 3.13.5, including actual HTTP/SSE mock-server requests and four simultaneous client requests.
 - [x] The development branch contains P0 commit `fd50244a704acc48ff406902351ed42ba02c25ec`. Its pinned upstream commit is an ancestor and matches `origin/main` at the time of this check.
+- [x] The development checkout uses `origin` for `wachenpaul/evolution-lab` and `upstream` for `jennyzzt/dgm`. The upstream pin and Apache-2.0 license remain intact.
 - [ ] BLOCKED on target host access. Qwen server, RTX 5090, Windows/WSL2 and container isolation checks remain pending. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [ ] P0 remaining: exact model/engine revisions, real hardware matrix and profile selection; full-loop pilot depends on P1 and P2.
 
@@ -64,6 +65,12 @@
 
 - [x] Added immutable, schema-versioned run manifests tied to candidate, model, profile, suite, environment, policy, upstream commit, seed and admission budget. The control ledger rejects a manifest whose budget disagrees with its admission limits.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_run_manifest.py -v` passed all six tests. A trusted preflight still has to verify the referenced content, runtime and hardware.
+
+## Combined verification
+
+- [x] The synthetic baseline contract test covers archive identity, a bound manifest, preflight-gated admission, parsed usage, independent verification, holdout filtering, reviewed parent selection and a verified ledger stop. It uses captured fixture data and no worker process.
+- [x] `python -m unittest discover -s tests_evolution_lab -v` passed all 116 tests on Python 3.12.14. `python -m pytest -q tests` passed all 22 legacy unit tests with the existing asyncio subprocess teardown warning.
+- [ ] Follow the [target acceptance checklist](TARGET-ACCEPTANCE.md) once authorized target access is available.
 
 ## Phase acceptance
 

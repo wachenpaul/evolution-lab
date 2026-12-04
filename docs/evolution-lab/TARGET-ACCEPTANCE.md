@@ -1,0 +1,20 @@
+# Target acceptance for P0 and P1
+
+P0 target verification and P1 runtime acceptance are open. This page records the evidence required on an authorized Windows/WSL2 target. Record the verified Git revision and keep raw host diagnostics and probe reports under the ignored `results/` directory. Only reviewed summaries belong in Git.
+
+## P0 inference evidence
+
+1. Record the Windows and WSL2 versions, Linux kernel, Docker client and server versions, GPU and driver, CUDA build and pinned Python version. Verify the served model checkpoint and chat template against their digests. Record the engine build, quantization, KV format, MTP depth and cache condition. Follow the [probe instructions](README.md) for recording the declared profile.
+2. With the reviewed Qwen4 endpoint already running on loopback, run the read-only preflight. Use the existing explicitly confirmed synthetic bake-off for the initial protocol and capacity screening. Keep endpoint access and credentials on the trusted side. The existing screen covers protocol and output checks with bounded synthetic prompts.
+3. Compare 1, 2, 4 and 8 simultaneous requests where the target configuration supports them. Record cold and warm runs with identical workloads and at least three repeats for screening. Start with the reference profile and compare like-for-like profiles before varying quantization. Record concurrency verified by the engine, sample counts, correctness, cross-session isolation, failures, latency, throughput and GPU memory. Preserve unknown values for unavailable cache and device metrics.
+4. Bind the small, independently evaluated closed-loop quality check to the same suite, model and limits after its P1 isolation and P2 verifier prerequisites are verified. Select a pinned profile and fallback using comparable quality and measured throughput. Record missing evidence explicitly and leave P0 open until the target criteria are met.
+
+## P1 runtime evidence
+
+| Area | Target evidence |
+|---|---|
+| Worker environment | A reviewed, nonprivileged runtime with a pinned image and toolchain. Verify fixed CPU, memory, process, storage and time bounds. |
+| Trust boundary | Use harmless negative fixtures to check workspace containment, symlink rejection, unavailable host mounts and credentials, no external network, and inaccessible verifier inputs and management controls. |
+| Export and evaluation | Verify worker exit before capture. Check contained regular-file export against its digest. Evaluate using independent trusted state and compare the parent and child on matched cases, profile and budgets. |
+| Stop and recovery | Exercise real cancellation and cleanup, including timed-out tools, lost workers and restarts. Confirm no duplicate jobs, no reserved-budget loss and no remaining processes after a verified stop. |
+| Review and activation | Keep candidate admission and promotion under human review. Obtain explicit approval for the bounded baseline after the preceding checks. The upstream runner remains a comparison reference. |
