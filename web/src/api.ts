@@ -153,7 +153,7 @@ export class LabApi {
     return this.read<Collection<Metric>>(`${this.runPath(runId)}/metrics?window=${window}`, signal);
   }
 
-  records(section: 'benchmarks' | 'capabilities' | 'profiles' | 'evolution' | 'artifacts', signal?: AbortSignal, runId?: string) {
+  records(section: 'benchmarks' | 'factory' | 'capabilities' | 'profiles' | 'evolution' | 'artifacts', signal?: AbortSignal, runId?: string) {
     return this.read<Collection<RecordSummary>>(`${runId ? this.runPath(runId) : ''}/${section}`, signal);
   }
 

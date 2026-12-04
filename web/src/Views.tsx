@@ -138,12 +138,13 @@ export function LiveView({ api, run, refresh, openControl, openSettings }: {
 const collections = {
   evolution: { title: 'Evolution', section: 'Research', description: 'Inspect lineage and reviewed candidate changes for the selected run.', panel: 'Run lineage', empty: 'No lineage recorded', scope: 'run' },
   benchmarks: { title: 'Benchmarks', section: 'Research', description: 'Inspect registered benchmark families and independent evaluation records.', panel: 'Benchmark registry', empty: 'No benchmarks registered', scope: 'global' },
+  factory: { title: 'Factory', section: 'Research', description: 'Inspect the review status of proposed benchmark families.', panel: 'Benchmark factory', empty: 'No proposed benchmarks', scope: 'global' },
   capabilities: { title: 'Capabilities', section: 'Research', description: 'Inspect reviewed capabilities and versioned provenance.', panel: 'Capability library', empty: 'No capabilities registered', scope: 'global' },
   artifacts: { title: 'Artifacts', section: 'Workspace', description: 'Inspect the trusted artifact index for the selected run.', panel: 'Run artifacts', empty: 'No artifacts recorded', scope: 'run' },
   profiles: { title: 'Profiles', section: 'System', description: 'Inspect approved model and engine profiles.', panel: 'Profile registry', empty: 'No profiles registered', scope: 'global' },
 } as const;
 
-export type RecordViewName = Exclude<keyof typeof collections, 'profiles'>;
+export type RecordViewName = Exclude<keyof typeof collections, 'profiles' | 'factory'>;
 
 function RecordTable({ records }: { records: RecordSummary[] }) {
   return <div className="table-scroll"><table><thead><tr><th>Record</th><th>Kind</th><th>Status</th><th>Detail</th></tr></thead><tbody>
@@ -175,6 +176,7 @@ export function RecordsView({ api, name, run, refresh, openSettings }: {
   return <>
     <PageHeading section={config.section} title={config.title} description={config.description} />
     <RecordPanel api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined} refresh={refresh} openSettings={openSettings} />
+    {name === 'benchmarks' && <RecordPanel api={api} name="factory" refresh={refresh} openSettings={openSettings} />}
     {name === 'evolution' && run && <Panel title="Selected run" actions={<Waypoints size={17} className="muted" />}><RunFacts run={run} /></Panel>}
   </>;
 }

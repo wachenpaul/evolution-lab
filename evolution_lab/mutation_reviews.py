@@ -217,6 +217,20 @@ class MutationReviewStore:
             self._check_integrity(row)
             return _receipt(row)
 
+    def operator_reviews(self, child_sha256: str, *, after: str = '', limit: int = 100) -> tuple[ReviewReceipt, ...]:
+        if (type(child_sha256) is not str or SHA256.fullmatch(child_sha256) is None
+                or type(after) is not str or (after and SHA256.fullmatch(after) is None)
+                or type(limit) is not int or not 1 <= limit <= 101):
+            raise ReviewError('invalid review pagination')
+        with self._connection() as db:
+            rows = db.execute('SELECT * FROM mutation_reviews WHERE child_sha256=? AND id>? ORDER BY id LIMIT ?',
+                              (child_sha256, after, limit))
+            receipts = []
+            for row in rows:
+                self._check_integrity(row)
+                receipts.append(_receipt(row))
+            return tuple(receipts)
+
     def training_evidence(self, review_id: str) -> bytes:
         """Return the same training report before and after a protected review."""
         if type(review_id) is not str or SHA256.fullmatch(review_id) is None:

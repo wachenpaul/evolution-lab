@@ -31,6 +31,8 @@ def _parser():
     serve.add_argument('--web', type=Path, help='reviewed Vite dist directory')
     serve.add_argument('--metrics-db', type=Path, help='optional trusted metrics database')
     serve.add_argument('--archive-dir', type=Path, help='optional trusted activity directory')
+    serve.add_argument('--review-db', type=Path, help='optional trusted mutation review database')
+    serve.add_argument('--factory-db', type=Path, help='optional trusted benchmark factory database')
 
     for name in ('status', 'stop'):
         action = commands.add_parser(name, help=f'{name} a run through the local trusted database')
@@ -160,6 +162,12 @@ def _serve(args):
     if args.metrics_db is not None:
         from .metrics import MetricStore
         options['metrics_store'] = MetricStore(args.metrics_db)
+    if args.review_db is not None:
+        from .mutation_reviews import MutationReviewStore
+        options['review_store'] = MutationReviewStore(args.review_db)
+    if args.factory_db is not None:
+        from .factory_store import FactoryStore
+        options['factory_store'] = FactoryStore(args.factory_db)
     app = create_app(ledger, **options)
     uvicorn.run(app, host='127.0.0.1', port=args.port, proxy_headers=False, access_log=False,
                 timeout_keep_alive=5, limit_concurrency=64)

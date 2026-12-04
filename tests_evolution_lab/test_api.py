@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,8 +9,13 @@ from fastapi.testclient import TestClient
 from evolution_lab.api import PreflightDecision, create_app
 from evolution_lab.archive import ActivityArchive, ActivityDraft, ActivityKind
 from evolution_lab.control import ControlLedger
+from evolution_lab.curriculum import BenchmarkDraft
 from evolution_lab.evaluation import Split
+from evolution_lab.evidence import AssessmentPlan, ComparisonPolicy, Screen, TrialKey, compare_assessment
+from evolution_lab.factory_store import FactoryStore
 from evolution_lab.metrics import MetricStore, MetricWindow
+from evolution_lab.mutation_reviews import MutationReviewStore
+from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 
 
 TOKEN = 'local-test-token-with-sufficient-length'
@@ -213,6 +219,35 @@ class APITests(unittest.TestCase):
         for item in by_name.values():
             self.assertIsNone(item['value'])
             self.assertEqual(item['quality'], 'unavailable')
+
+    def test_operator_research_queries_project_only_scoped_review_metadata(self):
+        directory = Path(self.ledger.path).parent
+        store = FactoryStore(directory / 'factory.db')
+        draft = BenchmarkDraft('synthetic-triage', 1, 'trusted-author-marker', '1' * 64)
+        store.submit(draft, expected_revision=0)
+
+        mutation = MutationReviewStore(directory / 'review.db')
+        parent = RunManifest('1' * 40, '1' * 64, '2' * 64, '3' * 64, '4' * 64,
+                             '5' * 64, '6' * 64, 42, AdmissionBudget(20, 5, 1, 10))
+        child = replace(parent, candidate_sha256='7' * 64)
+        plan = AssessmentPlan(parent, child, Split.TRAIN,
+                              (TrialKey('private-fixture', 'fixture', '8' * 64, None, 0),), ComparisonPolicy())
+        receipt = mutation.submit_training(compare_assessment(plan, (), Screen(True, True)))
+        self.ledger.create('candidate', manifest=child, token_limit=20, step_limit=5, max_jobs=1, wall_seconds=10)
+        self.ledger.create('parent', manifest=parent, token_limit=20, step_limit=5, max_jobs=1, wall_seconds=10)
+
+        options = dict(factory_store=store, review_store=mutation)
+        client = TestClient(create_app(self.ledger, token=TOKEN, **options), base_url=ORIGIN)
+        factory = client.get('/api/v1/factory', headers=AUTH)
+        self.assertEqual(factory.json()['items'][0]['status'], 'quarantined')
+        self.assertNotIn('trusted-author-marker', factory.text)
+        result = client.get('/api/v1/runs/candidate/evolution', headers=AUTH)
+        self.assertEqual(result.json()['items'][0]['id'], receipt.id)
+        self.assertNotIn('private-fixture', result.text)
+        self.assertEqual(client.get('/api/v1/runs/parent/evolution', headers=AUTH).json()['items'], [])
+        readonly = TestClient(create_app(self.ledger, **options), base_url=ORIGIN)
+        self.assertEqual(readonly.get('/api/v1/factory').status_code, 403)
+        self.assertEqual(readonly.get('/api/v1/runs/candidate/evolution').status_code, 403)
 
 
 if __name__ == '__main__':

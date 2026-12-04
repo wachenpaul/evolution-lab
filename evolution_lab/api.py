@@ -25,7 +25,9 @@ from .run_manifest import AdmissionBudget, MAX_SAFE_INTEGER, RunManifest
 
 if TYPE_CHECKING:
     from .archive import ActivityArchive
+    from .factory_store import FactoryStore
     from .metrics import MetricStore
+    from .mutation_reviews import MutationReviewStore
 
 
 LOCAL_ORIGIN = 'http://127.0.0.1:8765'
@@ -116,7 +118,8 @@ def _last_event_id(value: str | None) -> int:
 
 def create_app(ledger: ControlLedger, *, token: str | None = None, control_origin: str = LOCAL_ORIGIN,
                runtime: RuntimeAccess | None = None, web_directory: Path | None = None,
-               metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None) -> FastAPI:
+               metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None,
+               review_store: MutationReviewStore | None = None, factory_store: FactoryStore | None = None) -> FastAPI:
     """Build the local API. A deployment without a runtime cannot start a run."""
     if token is not None and (len(token) < 32 or not token.isascii() or not token.isprintable()
                               or any(character.isspace() for character in token)):
@@ -278,9 +281,28 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         except ValueError:
             raise HTTPException(422, 'Invalid observer cursor or run identifier') from None
 
-    @routes.get('/runs/{run_id}/artifacts')
     @routes.get('/runs/{run_id}/evolution')
-    def run_records(run_id: str) -> Page[Record]:
+    def evolution(run_id: str, after: NameCursor = '', limit: PageLimit = 100) -> Page[Record]:
+        run = ledger.view(run_id)
+        candidate = run['manifest'].get('candidate_sha256')
+        if review_store is None or candidate is None:
+            return Page(items=[])
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for mutation reviews')
+        from .mutation_reviews import ReviewError
+
+        try:
+            records = review_store.operator_reviews(candidate, after=after, limit=limit + 1)
+        except ReviewError:
+            raise HTTPException(422, 'Invalid mutation review query') from None
+        return Page(items=[
+            Record(id=item.id, label=f'{item.parent_sha256[:12]} → {item.child_sha256[:12]}',
+                   kind='mutation review', status=item.state.value, detail=item.outcome.value.replace('_', ' '))
+            for item in records[:limit]
+        ], next_cursor=records[limit - 1].id if len(records) > limit else None)
+
+    @routes.get('/runs/{run_id}/artifacts')
+    def artifacts(run_id: str) -> Page[Record]:
         ledger.view(run_id)
         return Page(items=[])
 
@@ -293,6 +315,20 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
                    status='available', detail='Deterministic L1–L3 fixtures')
             for family in Family
         ])
+
+    @routes.get('/factory')
+    def factory(after: NameCursor = '', limit: PageLimit = 100) -> Page[Record]:
+        if factory_store is None:
+            return Page(items=[])
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for benchmark drafts')
+        records = sorted((item for item in factory_store.snapshot().records if item.draft.sha256 > after),
+                         key=lambda item: item.draft.sha256)[:limit + 1]
+        return Page(items=[
+            Record(id=item.draft.sha256, label=item.draft.family, kind='benchmark draft',
+                   status=item.state.value, detail=f'Version {item.draft.version}')
+            for item in records[:limit]
+        ], next_cursor=records[limit - 1].draft.sha256 if len(records) > limit else None)
 
     @routes.get('/capabilities')
     @routes.get('/profiles')

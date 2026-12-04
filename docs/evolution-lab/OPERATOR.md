@@ -31,6 +31,8 @@ The server binds to `127.0.0.1:8765`. Omit `--web` for an API-only deployment or
 
 Provide `EVOLUTION_LAB_CONTROL_TOKEN` through the operator environment to authorize management writes and protect read access. Enter the token into the UI for the current page session. Without a token the service offers local read access. The default CLI server has no live runtime, so preflight and Start require a future trusted supervisor with approval for the specific run. The server projects control state, budget, ordered job and event history, benchmark family metadata and optional metrics recorded by an authorized source. It keeps manifest details, private verifier outputs and operator reasons out of these projections.
 
+With an operator token configured, `--review-db` and `--factory-db` connect the trusted mutation review and benchmark factory stores. Evolution shows review summaries for the selected run's candidate. Benchmarks shows the state of proposed families. These projections omit private report content and identities of evaluators and reviewers.
+
 ## CLI stop and recovery
 
 ```sh
