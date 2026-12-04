@@ -43,6 +43,12 @@
 - [x] Added a bounded, typed SSE decoder for single-choice OpenAI-compatible responses. It checks response identity, terminal reason, usage and completion, and validates structured tool calls before releasing them as data. It does not authorize or execute tools.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_provider_protocol.py -v` passed all 10 decoder tests. Target Qwen4 compatibility and hard transport cancellation remain open.
 
+## P1 evaluation contract and P2 fixture preparation
+
+- [x] Added an explicit public task projection and a trusted verifier over captured synthetic fixture state. Named critical checks determine success; missing, extra or malformed observations never receive a score.
+- [x] The learning projection accepts only valid training results. It excludes validation and holdout records, IDs, scores and detailed check results. The verifier input has to come from a trusted state capture in the future isolated runtime.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_evaluation.py -v` passed all 10 verifier contract tests. Real browser reset, protected verifier execution and benchmark pilots remain open.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
