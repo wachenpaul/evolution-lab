@@ -69,7 +69,7 @@ class ManagedFixtureRuntime:
             summary = self._runner.training_summary()
             report = {'id': self._run_id, 'mode': 'synthetic-fixtures', 'state': progress.state,
                       'suite_sha256': self._suite.sha256, 'cases': len(self._suite.cases), 'valid': summary.passed}
-            archive_fixture_completion(self._archive, self._run_id, self._runner.results, report)
+            archive_fixture_completion(self._archive, self._run_id, self._runner.results, report, suite=self._suite)
             self._published_end = True
         return progress
 

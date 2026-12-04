@@ -257,6 +257,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/curriculum": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Curriculum */
+        get: operations["curriculum_api_v1_runs__run_id__curriculum_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -522,6 +539,33 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CurriculumDetail */
+        CurriculumDetail: {
+            report: components["schemas"]["CurriculumReport"] | null;
+            /** Source Sha256 */
+            source_sha256: string | null;
+        };
+        /** CurriculumReport */
+        CurriculumReport: {
+            /** Anchor Sha256 */
+            anchor_sha256: string;
+            /** Eligible Cases */
+            eligible_cases: number;
+            /** Frontiers */
+            frontiers: components["schemas"]["CurriculumRow"][];
+            /** Minimum Fresh Cases */
+            minimum_fresh_cases: number;
+            /** Suite Sha256 */
+            suite_sha256: string;
+        };
+        /** CurriculumRow */
+        CurriculumRow: {
+            assessment: components["schemas"]["FrontierAssessment"];
+            /** Capability */
+            capability: string;
+            /** Difficulty */
+            difficulty: number;
+        };
         /**
          * ErrorClass
          * @enum {string}
@@ -568,6 +612,32 @@ export interface components {
          * @enum {string}
          */
         Finding: "repeated_read" | "error_loop" | "workflow" | "script_reuse";
+        /**
+         * FrontierAction
+         * @enum {string}
+         */
+        FrontierAction: "collect_more" | "practice_subskills" | "stay" | "advance" | "at_ceiling";
+        /** FrontierAssessment */
+        FrontierAssessment: {
+            action: components["schemas"]["FrontierAction"];
+            /** Anchor Cases */
+            anchor_cases: number;
+            /** Anchor Passes */
+            anchor_passes: number;
+            /** Cases */
+            cases: number;
+            /** Invalid Cases */
+            invalid_cases: number;
+            /** Next Difficulty */
+            next_difficulty: number;
+            /** Passes */
+            passes: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+        };
         /** Health */
         Health: {
             /** Runtime Enabled */
@@ -1448,6 +1518,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunControl"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    curriculum_api_v1_runs__run_id__curriculum_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurriculumDetail"];
                 };
             };
             /** @description Validation Error */

@@ -134,7 +134,7 @@ def _run_fixtures(args):
     report = {'id': args.run_id, 'mode': 'synthetic-fixtures', 'state': view['state'],
               'suite_sha256': suite.sha256, 'cases': len(suite.cases), 'valid': summary.passed}
     if archive is not None:
-        archive_fixture_completion(archive, args.run_id, runner.results, report)
+        archive_fixture_completion(archive, args.run_id, runner.results, report, suite=suite)
 
     _write(report)
     return 0 if view['state'] == 'COMPLETED' and summary.passed == len(suite.cases) else 3

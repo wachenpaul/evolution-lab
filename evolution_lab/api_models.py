@@ -4,6 +4,7 @@ from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .curriculum import FrontierAssessment
 from .run_manifest import MAX_SAFE_INTEGER
 
 Revision = Annotated[int, Field(ge=0, le=MAX_SAFE_INTEGER)]
@@ -24,6 +25,25 @@ class StrictInput(BaseModel):
 
 class OutputModel(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class CurriculumRow(OutputModel):
+    capability: Identifier
+    difficulty: Annotated[int, Field(ge=1, le=6)]
+    assessment: FrontierAssessment
+
+
+class CurriculumReport(OutputModel):
+    suite_sha256: SHA256
+    anchor_sha256: SHA256
+    eligible_cases: Positive
+    minimum_fresh_cases: Positive
+    frontiers: Annotated[list[CurriculumRow], Field(max_length=256)]
+
+
+class CurriculumDetail(OutputModel):
+    source_sha256: SHA256 | None = None
+    report: CurriculumReport | None = None
 
 
 class BudgetInput(StrictInput):

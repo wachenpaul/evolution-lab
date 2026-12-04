@@ -67,6 +67,11 @@ test('keeps the active view and keyboard focus at a narrow viewport', async ({ p
   await expect(heading).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Benchmark factory', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review synthetic-workflow', exact: true })).toBeVisible();
+  await page.getByLabel('Selected run').selectOption('reference-suite');
+  await expect(page.getByRole('heading', { name: 'Curriculum', exact: true })).toBeVisible();
+  const frontier = page.getByRole('row').filter({ hasText: 'Calendar booking' }).filter({ hasText: 'L1' });
+  await expect(frontier.getByRole('cell', { name: '2 of 2', exact: true })).toBeVisible();
+  await expect(frontier.getByRole('cell', { name: 'Collect more', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Skip to workspace' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#workspace-main')).toBeFocused();

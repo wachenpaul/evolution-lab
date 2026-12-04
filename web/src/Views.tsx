@@ -194,6 +194,31 @@ function RecordPanel({ api, name, runId, refresh, openSettings }: {
   </>;
 }
 
+function CurriculumPanel({ api, runId, refresh, openSettings }: {
+  api: LabApi; runId: string; refresh: number; openSettings: () => void;
+}) {
+  const load = useCallback((signal: AbortSignal) => api.curriculum(runId, signal), [api, runId, refresh]);
+  const curriculum = useResource(load);
+  const data = curriculum.data?.report;
+  return <Panel title="Curriculum" subtitle="Reference-run evidence for the selected run">
+    {data ? <>
+      <FieldList entries={[
+        ['Eligible training cases', count(data.eligible_cases)], ['Minimum fresh cases per level', count(data.minimum_fresh_cases)],
+        ['Suite', <code className="digest">{data.suite_sha256}</code>], ['Anchor', <code className="digest">{data.anchor_sha256}</code>],
+        ['Archived report', <code className="digest">{curriculum.data?.source_sha256}</code>],
+      ]} />
+      <div className="table-scroll"><table><thead><tr><th>Family</th><th>Level</th><th>Fresh passes</th>
+        <th>Anchor passes</th><th>Invalid</th><th>Frontier recommendation</th></tr></thead><tbody>
+        {data.frontiers.map(({ capability, difficulty, assessment }) => <tr key={`${capability}:${difficulty}`}>
+          <td>{title(capability)}</td><td>L{difficulty}</td><td>{assessment.passes} of {assessment.cases}</td>
+          <td>{assessment.anchor_passes} of {assessment.anchor_cases}</td><td>{assessment.invalid_cases}</td>
+          <td>{title(assessment.action)}{assessment.next_difficulty !== difficulty && ` · L${assessment.next_difficulty}`}</td>
+        </tr>)}
+      </tbody></table></div>
+    </> : <ResourceNotice resource={curriculum} empty="No curriculum report recorded" openSettings={openSettings} />}
+  </Panel>;
+}
+
 export function RecordsView({ api, name, run, refresh, openSettings }: {
   api: LabApi; name: RecordViewName; run: RunControl | null; refresh: number; openSettings: () => void;
 }) {
@@ -204,6 +229,7 @@ export function RecordsView({ api, name, run, refresh, openSettings }: {
       <RecordPanel key={`${name}:${run?.id ?? ''}`} api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined}
         refresh={refresh} openSettings={openSettings} />}
     {name === 'benchmarks' && <RecordPanel api={api} name="factory" refresh={refresh} openSettings={openSettings} />}
+    {name === 'benchmarks' && run && <CurriculumPanel key={run.id} api={api} runId={run.id} refresh={refresh} openSettings={openSettings} />}
     {name === 'evolution' && run && <Panel title="Selected run" actions={<Waypoints size={17} className="muted" />}><RunFacts run={run} /></Panel>}
   </>;
 }

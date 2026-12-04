@@ -78,6 +78,10 @@ class BenchmarkCase:
     def public_task(self) -> PublicTask:
         return self.trusted_case.public_task
 
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(_encoded(_definition(self))).hexdigest()
+
     def open_session(self) -> FixtureSession:
         return FixtureSession(self)
 
@@ -331,6 +335,16 @@ def run_reference(case: BenchmarkCase) -> Evaluation:
     return case.evaluate(session)
 
 
+def _definition(case: BenchmarkCase) -> dict:
+    return {
+        "case": asdict(case.trusted_case) | {"split": case.request.split.value},
+        "initial_state": case._initial,
+        "actions": [(action.name, action.target, action.value_type.__name__, action.choices, action.requires)
+                    for action in case._actions],
+        "reference": case._reference,
+    }
+
+
 def build_suite(requests: Iterable[CaseRequest]) -> BenchmarkSuite:
     cases = {}
     seed_splits = {}
@@ -355,12 +369,6 @@ def build_suite(requests: Iterable[CaseRequest]) -> BenchmarkSuite:
     if not cases:
         raise BenchmarkError("a suite must contain at least one case")
     ordered_cases = tuple(cases[case_id] for case_id in sorted(cases))
-    definition = [{
-        "case": asdict(case.trusted_case) | {"split": case.request.split.value},
-        "initial_state": case._initial,
-        "actions": [(action.name, action.target, action.value_type.__name__, action.choices, action.requires)
-                    for action in case._actions],
-        "reference": case._reference,
-    } for case in ordered_cases]
+    definition = [_definition(case) for case in ordered_cases]
     digest = hashlib.sha256(_encoded({"version": SUITE_VERSION, "cases": definition})).hexdigest()
     return BenchmarkSuite(SUITE_VERSION, ordered_cases, digest)

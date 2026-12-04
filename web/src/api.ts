@@ -157,6 +157,10 @@ export class LabApi {
     return this.read<Schema['Page_Opportunity_']>(`${this.runPath(runId)}/experience`, signal);
   }
 
+  curriculum(runId: string, signal?: AbortSignal) {
+    return this.read<Schema['CurriculumDetail']>(`${this.runPath(runId)}/curriculum`, signal);
+  }
+
   async events(runId: string, after: number, signal: AbortSignal, accept: (event: AuditEvent) => void) {
     const response = await this.open(`${this.runPath(runId)}/events?after=${after}`, {
       signal,

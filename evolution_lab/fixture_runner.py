@@ -12,7 +12,7 @@ import json
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from threading import RLock
 
@@ -20,6 +20,7 @@ from .archive import ActivityArchive, ActivityDraft, ActivityKind
 from .artifacts import ArtifactInfo, ArtifactKind
 from .benchmarks import MAX_CASES, BenchmarkCase, BenchmarkSuite, FixtureSession
 from .control import ControlError, ControlLedger
+from .curriculum import CurriculumCase, CurriculumEvidence, CurriculumPolicy, CurriculumSuite, assess_frontier
 from .evaluation import Evaluation, Split, TrainingEvidence, Verdict, release_training_evidence
 
 
@@ -54,8 +55,28 @@ _ARCHIVE_OUTCOMES = {
 }
 
 
+def _fixture_curriculum(suite: BenchmarkSuite, results: tuple[FixtureResult, ...]) -> dict | None:
+    cases = tuple(CurriculumCase(case.trusted_case.case_id, case.request.family.value, case.request.difficulty.value,
+                                Split.TRAIN, case.sha256, anchor=case.request.seed == 7)
+                  for case in suite.cases if case.request.split is Split.TRAIN)
+    if not any(case.anchor for case in cases):
+        return None
+    curriculum = CurriculumSuite(suite.sha256, cases)
+    by_id = {case.case_id: case for case in cases}
+    evidence = tuple(CurriculumEvidence(suite.sha256, by_id[result.evaluation.case_id].case_sha256, result.evaluation)
+                     for result in results if result.evaluation is not None and result.evaluation.split is Split.TRAIN)
+    policy = CurriculumPolicy(max_difficulty=max(case.difficulty for case in cases))
+    levels = sorted({(case.capability, case.difficulty) for case in cases})
+    frontiers = [{'capability': capability, 'difficulty': difficulty,
+                  'assessment': asdict(assess_frontier(curriculum, evidence, capability=capability,
+                                                       difficulty=difficulty, policy=policy))}
+                 for capability, difficulty in levels]
+    return {'suite_sha256': suite.sha256, 'anchor_sha256': curriculum.anchor_sha256,
+            'eligible_cases': len(cases), 'minimum_fresh_cases': policy.min_cases, 'frontiers': frontiers}
+
+
 def archive_fixture_completion(archive: ActivityArchive, run_id: str, results: tuple[FixtureResult, ...],
-                               report: dict) -> None:
+                               report: dict, *, suite: BenchmarkSuite) -> None:
     for result in results:
         evaluation = result.evaluation
         payload = {'outcome': result.outcome.value, 'steps': result.steps}
@@ -63,8 +84,10 @@ def archive_fixture_completion(archive: ActivityArchive, run_id: str, results: t
             payload.update(verdict=evaluation.verdict.value, score=evaluation.score)
         archive.append(ActivityDraft(run_id, _ARCHIVE_OUTCOMES[result.outcome], job_id=result.job_id,
                                     split=result.split), payload=json.dumps(payload, sort_keys=True).encode())
+    curriculum = _fixture_curriculum(suite, results)
+    artifact = dict(report, curriculum=curriculum) if curriculum is not None else report
     archive.append(ActivityDraft(run_id, ActivityKind.ARTIFACT),
-                   payload=json.dumps(report, sort_keys=True, indent=2).encode(),
+                   payload=json.dumps(artifact, sort_keys=True, indent=2).encode(),
                    artifact=ArtifactInfo('fixture-report.json', ArtifactKind.TEXT))
     archive.append(ActivityDraft(run_id, ActivityKind.RUN_STOPPED))
 

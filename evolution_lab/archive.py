@@ -443,6 +443,21 @@ class ActivityArchive:
             artifact = _published_artifact(row)
             return artifact, self._read_verified_blob(db, artifact.blob)
 
+    def read_run_report(self, run_id: str, name: str) -> tuple[PublishedArtifact, bytes] | None:
+        """Find one reviewed run-level text report, with no job-scoped artifacts."""
+        _pagination(run_id, 0, 1)
+        ArtifactInfo(name, ArtifactKind.TEXT)
+        with self._transaction() as db:
+            rows = db.execute(_VISIBLE_ARTIFACTS + ' AND a.split IS NULL AND a.job_id IS NULL'
+                              ' AND f.name = ? AND f.kind = ? LIMIT 2',
+                              (run_id, Split.TRAIN.value, name, ArtifactKind.TEXT.value)).fetchall()
+            if not rows:
+                return None
+            if len(rows) != 1 or rows[0]['size'] > 256 * 1024:
+                raise ArchiveError('run report identity is ambiguous or oversized')
+            report = _published_artifact(rows[0])
+            return report, self._read_verified_blob(db, report.blob)
+
     def replay(self, run_id: str, *, after: int = 0, limit: int = 100) -> tuple[ActivityPreview, ...]:
         """Replay safe management metadata with a per-run cursor and no held splits."""
         _pagination(run_id, after, limit)

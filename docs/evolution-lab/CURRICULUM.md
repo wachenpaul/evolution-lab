@@ -6,6 +6,8 @@
 
 Anchor results report separately from fresh-case advancement. The anchor digest remains comparable across suite versions when the pinned anchor contents and metadata agree. Duplicate cases and results fail closed. Invalid observations stay out of promotion denominators. Each frontier assessment covers one capability and level. The initial software policy requests eight distinct valid fresh cases, advances difficulty at an 85% pass rate and recommends subskill practice at 50% or less. These defaults await calibration with independent pilot data. A frontier recommendation can change curriculum difficulty within its policy ceiling.
 
+The operator Benchmarks view shows frontier recommendations from the selected synthetic reference run when its archived report is available. The trusted supervisor derives the report from independent training evaluations and pins the anchor and suite. The fixed reference run includes one anchor and two fresh cases per family and tier, so its successful cases yield a request for more evidence. Recommendations in this view do not change the run queue.
+
 `allocate_budget()` apportions a trusted integer resource budget across pools and across primary domains. Initial pool weights are 20% regression, 50% frontier, 20% exploration and 10% stretch. Domain weights are 30% software engineering, 25% long horizon, 20% browser, 15% visual and 10% cross-environment. Until the visual mode passes its own gate, its share is redistributed proportionally. `remaining_budget()` charges each unit once to the total and checks both margins. Production admission and atomic reservation remain with the control ledger.
 
 ## Benchmark factory

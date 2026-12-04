@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 import hmac
+import json
 from pathlib import Path
 from typing import Annotated, Literal, Protocol, TYPE_CHECKING
 
@@ -18,7 +19,8 @@ from .archive import ArchiveError
 from .artifacts import ArtifactKind
 from .capabilities import CapabilityGraph, CapabilityKind
 from .api_models import (
-    ActivityEvent, ArtifactRecord, AuditEvent, CommandInput, FactoryDecisionInput, FactoryReviewDetail, Health,
+    ActivityEvent, ArtifactRecord, AuditEvent, CommandInput, CurriculumDetail, CurriculumReport,
+    FactoryDecisionInput, FactoryReviewDetail, Health,
     Job, Metric, MutationDecisionInput, MutationReviewDetail, Page, PreflightInput, Record, RunControl, RunInput,
     SchedulerInput, Window,
 )
@@ -331,6 +333,30 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
             return Page(items=list(mine_experience(traces)))
         except ValueError:
             raise HTTPException(422, 'Invalid training experience data') from None
+
+    @routes.get('/runs/{run_id}/curriculum')
+    def curriculum(run_id: str) -> CurriculumDetail:
+        run = ledger.view(run_id)
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for curriculum evidence')
+        if activity_archive is None or run['manifest'].get('mode') != 'synthetic-fixtures':
+            return CurriculumDetail()
+        try:
+            found = activity_archive.read_run_report(run_id, 'fixture-report.json')
+            if found is None:
+                return CurriculumDetail()
+            artifact, contents = found
+            data = json.loads(contents)
+            if type(data) is not dict or data.get('id') != run_id or data.get('suite_sha256') != run['manifest']['suite_sha256']:
+                raise ValueError('run report identity mismatch')
+            if data.get('curriculum') is None:
+                return CurriculumDetail()
+            report = CurriculumReport.model_validate(data['curriculum'])
+            if report.suite_sha256 != data['suite_sha256']:
+                raise ValueError('curriculum suite identity mismatch')
+            return CurriculumDetail(source_sha256=artifact.blob.sha256, report=report)
+        except (ValueError, KeyError, RecursionError):
+            raise HTTPException(503, 'Curriculum evidence is unavailable') from None
 
     @routes.get('/runs/{run_id}/evolution')
     def evolution(run_id: str, after: NameCursor = '', limit: PageLimit = 100) -> Page[Record]:
