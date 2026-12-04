@@ -28,6 +28,11 @@
 - [x] `python -m pytest -q tests` passed all 22 upstream unit tests in an isolated environment with pytest 9.2.0. The legacy Bash test suite emits a subprocess teardown warning when the asyncio event loop closes. This suite does not validate isolation or process cleanup.
 - [ ] P1 remains partial: no actual Qwen/Docker worker, hard process stop, isolated filesystem exporter, protected evaluator, complete recovery flow or upstream integration. No production safety claim. See CONTROL.md.
 
+## P1 control invariants
+
+- [x] Added five regressions for durable wall-clock rollback handling, schema-1 migration, read transactions alongside an active SQLite writer, verified stop during a clock fault, and an overrun reported during stop.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_control.py -v` passed all 30 ledger tests. Target monotonic timers, supervisor cleanup and isolation remain open.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |

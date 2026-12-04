@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -48,6 +47,9 @@ CREATE TABLE IF NOT EXISTS commands (
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES runs(id),
   at REAL NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clock_guard (
+  id INTEGER PRIMARY KEY CHECK(id=1), last_sample REAL NOT NULL
 );
 """
 
@@ -89,27 +91,32 @@ class ControlLedger:
         self.host_wall_cap = _int(host_wall_cap, 'host_wall_cap', minimum=1)
         with self._tx() as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise ControlError('unsupported control database schema')
             # Execute individually: executescript would implicitly commit.
             for statement in SCHEMA.split(';'):
                 if statement.strip():
                     db.execute(statement)
-            db.execute('PRAGMA user_version=1')
+            if version < 2:
+                db.execute('''INSERT INTO clock_guard(id,last_sample)
+                              SELECT 1,COALESCE(MAX(at),0) FROM events''')
+                db.execute('PRAGMA user_version=2')
 
     def clock(self):
         value = self._clock()
-        if type(value) not in (int,float) or not math.isfinite(value) or value < 0:
+        if type(value) not in (int, float) or not 0 <= value < 2**52:
             raise ControlError('invalid host clock')
         return value
 
     @contextmanager
-    def _tx(self):
+    def _tx(self, *, write=True):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute('PRAGMA foreign_keys=ON')
-            db.execute('BEGIN IMMEDIATE')
+            if not write:
+                db.execute('PRAGMA query_only=ON')
+            db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
             yield db
             db.commit()
         except BaseException:
@@ -117,6 +124,35 @@ class ControlLedger:
             raise
         finally:
             db.close()
+
+    def _clock_sample(self, db):
+        last_sample = db.execute('SELECT last_sample FROM clock_guard WHERE id=1').fetchone()[0]
+        try:
+            now = self.clock()
+        except ControlError:
+            return last_sample, False
+        if now < last_sample:
+            return last_sample, False
+        return now, True
+
+    @contextmanager
+    def _write(self):
+        rejection = None
+        with self._tx() as db:
+            now, reliable = self._clock_sample(db)
+            if reliable:
+                db.execute('UPDATE clock_guard SET last_sample=? WHERE id=1', (now,))
+            # Retain the time observation even if the operation is rejected.
+            # Otherwise a clock rollback can reopen an already expired deadline.
+            db.execute('SAVEPOINT operation')
+            try:
+                yield db, now, reliable
+            except ControlError as exc:
+                db.execute('ROLLBACK TO operation')
+                rejection = exc
+            db.execute('RELEASE operation')
+        if rejection is not None:
+            raise rejection
 
     def _run(self, db, run_id):
         row = db.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
@@ -130,9 +166,9 @@ class ControlLedger:
             COALESCE(SUM(steps_reserved),0) AS steps FROM jobs
             WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN')""", (run_id,)).fetchone()
 
-    def _event(self, db, run_id, kind, payload):
+    def _event(self, db, now, run_id, kind, payload):
         db.execute('INSERT INTO events(run_id,at,kind,payload) VALUES(?,?,?,?)',
-                   (run_id, self.clock(), kind, _json(payload)))
+                   (run_id, now, kind, _json(payload)))
 
     def _state(self, db, run_id, state, *, checkpoint=None):
         db.execute('UPDATE runs SET state=?,revision=revision+1,checkpoint_ref=? WHERE id=?',
@@ -144,20 +180,21 @@ class ControlLedger:
                 and row['max_jobs'] <= self.host_max_jobs
                 and row['wall_seconds'] <= self.host_wall_cap)
 
-    def _view(self, db, run_id):
+    def _view(self, db, now, reliable, run_id):
         row = dict(self._run(db, run_id))
         held = self._held(db, run_id)
         row.update(active_or_unknown_jobs=held['n'], tokens_reserved=held['tokens'],
                    steps_reserved=held['steps'])
         row['manifest'] = json.loads(row['manifest'])
         row['schema_version'] = 1
+        row['clock_reliable'] = reliable
         row['expired_active_jobs'] = [r[0] for r in db.execute(
             "SELECT id FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? ORDER BY id",
-            (run_id,self.clock()))]
-        row['admission_open'] = (row['state'] == 'RUNNING'
+            (run_id, now))]
+        row['admission_open'] = (reliable and row['state'] == 'RUNNING'
                                  and self._within_host(row)
                                  and not row['expired_active_jobs']
-                                 and self.clock() < row['deadline']
+                                 and now < row['deadline']
                                  and held['n'] < min(row['max_jobs'], self.host_max_jobs)
                                  and row['tokens_used'] + held['tokens'] < min(row['token_limit'], self.host_token_cap)
                                  and row['steps_used'] + held['steps'] < min(row['step_limit'], self.host_step_cap))
@@ -179,18 +216,19 @@ class ControlLedger:
         max_jobs = _int(max_jobs, 'max_jobs', minimum=1, maximum=self.host_max_jobs)
         wall_seconds = _int(wall_seconds, 'wall_seconds', minimum=1, maximum=self.host_wall_cap)
         digest = hashlib.sha256(serialized.encode()).hexdigest()
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             if db.execute('SELECT 1 FROM runs WHERE id=?', (run_id,)).fetchone():
                 raise ControlError('duplicate run')
             db.execute('''INSERT INTO runs(id,manifest,manifest_hash,state,token_limit,step_limit,max_jobs,wall_seconds)
                           VALUES(?,?,?,'DRAFT',?,?,?,?)''',
                        (run_id, serialized, digest, token_limit, step_limit, max_jobs, wall_seconds))
-            self._event(db, run_id, 'run.created', {'manifest_hash': digest})
-            return self._view(db, run_id)
+            self._event(db, now, run_id, 'run.created', {'manifest_hash': digest})
+            return self._view(db, now, reliable, run_id)
 
     def view(self, run_id):
-        with self._tx() as db:
-            return self._view(db, run_id)
+        with self._tx(write=False) as db:
+            now, reliable = self._clock_sample(db)
+            return self._view(db, now, reliable, run_id)
 
     def preflight(self, run_id, *, expected_revision, report_ref, passed):
         """Record a trusted external preflight verdict; does not perform it."""
@@ -198,14 +236,14 @@ class ControlLedger:
         _int(expected_revision, 'expected_revision')
         if type(passed) is not bool:
             raise ControlError('passed must be boolean')
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             row = self._run(db, run_id)
             if row['revision'] != expected_revision or row['state'] not in ('DRAFT','PREFLIGHT','READY'):
                 raise ControlError('stale revision or invalid preflight state')
             self._state(db, run_id, 'READY' if passed else 'PREFLIGHT')
             db.execute('UPDATE runs SET preflight_ref=? WHERE id=?', (report_ref, run_id))
-            self._event(db, run_id, 'preflight.recorded', {'report_ref':report_ref,'passed':passed})
-            return self._view(db, run_id)
+            self._event(db, now, run_id, 'preflight.recorded', {'report_ref':report_ref,'passed':passed})
+            return self._view(db, now, reliable, run_id)
 
     def command(self, run_id, *, command_id, actor, action, expected_revision,
                 reason, checkpoint_verified=False, confirmed=False):
@@ -222,7 +260,7 @@ class ControlLedger:
         if action not in ('start','pause','drain','resume','stop','complete'):
             raise ControlError('unknown action')
         signature = _json([actor,action,expected_revision,reason,checkpoint_verified,confirmed])
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             row = self._run(db, run_id)
             prior = db.execute('SELECT * FROM commands WHERE run_id=? AND id=?',(run_id,command_id)).fetchone()
             if prior:
@@ -234,19 +272,21 @@ class ControlLedger:
             state = row['state']
             held = self._held(db, run_id)
             checkpoint = None
+            if action in ('start', 'resume') and not reliable:
+                raise ControlError('host clock cannot authorize new work')
             if action == 'start' and state == 'READY' and row['preflight_ref']:
                 if db.execute("SELECT 1 FROM runs WHERE id<>? AND state IN ('RUNNING','PAUSING','DRAINING','PAUSED','STOPPING','RECOVERY_REQUIRED') LIMIT 1",(run_id,)).fetchone():
                     raise ControlError('another run holds the host admission lease')
                 if not self._within_host(row):
                     raise ControlError('manifest exceeds current host limits')
-                db.execute('UPDATE runs SET deadline=? WHERE id=?',(self.clock()+row['wall_seconds'],run_id))
+                db.execute('UPDATE runs SET deadline=? WHERE id=?',(now+row['wall_seconds'],run_id))
                 target = 'RUNNING'
             elif action == 'pause' and state == 'RUNNING':
                 target = 'PAUSING'
             elif action == 'drain' and state == 'RUNNING':
                 target = 'DRAINING'
             elif action == 'resume' and state == 'PAUSED' and checkpoint_verified and row['checkpoint_ref'] and not held['n']:
-                if (not self._within_host(row) or self.clock() >= row['deadline'] or row['tokens_used'] >= min(row['token_limit'],self.host_token_cap)
+                if (not self._within_host(row) or now >= row['deadline'] or row['tokens_used'] >= min(row['token_limit'],self.host_token_cap)
                     or row['steps_used'] >= min(row['step_limit'],self.host_step_cap)):
                     raise ControlError('no remaining budget')
                 target = 'RUNNING'
@@ -257,9 +297,9 @@ class ControlLedger:
             else:
                 raise ControlError('invalid transition or missing confirmation')
             self._state(db,run_id,target,checkpoint=checkpoint)
-            ack = self._view(db,run_id)
+            ack = self._view(db, now, reliable, run_id)
             db.execute('INSERT INTO commands VALUES(?,?,?,?)',(run_id,command_id,signature,_json(ack)))
-            self._event(db,run_id,'command.applied',{'id':command_id,'actor':actor,'action':action,'reason':reason,'revision':ack['revision'],'state':target})
+            self._event(db,now,run_id,'command.applied',{'id':command_id,'actor':actor,'action':action,'reason':reason,'revision':ack['revision'],'state':target})
             return ack
 
     def reserve(self, run_id, job_id, *, tokens, steps, wall_seconds):
@@ -268,13 +308,16 @@ class ControlLedger:
         tokens = _int(tokens,'tokens',minimum=1)
         steps = _int(steps,'steps',minimum=1)
         wall_seconds = _int(wall_seconds,'wall_seconds',minimum=1)
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
+            if not reliable:
+                raise ControlError('host clock cannot authorize new work')
             row = self._run(db,run_id)
             held = self._held(db,run_id)
-            deadline = self.clock()+wall_seconds
-            if row['state'] != 'RUNNING' or not self._within_host(row) or deadline > row['deadline']:
+            deadline = now+wall_seconds
+            if (row['state'] != 'RUNNING' or not self._within_host(row)
+                    or now >= row['deadline'] or deadline > row['deadline']):
                 raise ControlError('admission closed or wall deadline exceeds run')
-            if db.execute("SELECT 1 FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? LIMIT 1",(run_id,self.clock())).fetchone():
+            if db.execute("SELECT 1 FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? LIMIT 1",(run_id,now)).fetchone():
                 raise ControlError('expired worker requires reconciliation')
             if held['n'] >= min(row['max_jobs'],self.host_max_jobs):
                 raise ControlError('job capacity exhausted')
@@ -287,15 +330,15 @@ class ControlLedger:
             db.execute("INSERT INTO jobs(run_id,id,status,tokens_reserved,steps_reserved,deadline) VALUES(?,?,'ACTIVE',?,?,?)",
                        (run_id,job_id,tokens,steps,deadline))
             db.execute('UPDATE runs SET revision=revision+1 WHERE id=?',(run_id,))
-            self._event(db,run_id,'job.reserved',{'job_id':job_id,'tokens':tokens,'steps':steps,'deadline':deadline})
-            return self._view(db,run_id)
+            self._event(db,now,run_id,'job.reserved',{'job_id':job_id,'tokens':tokens,'steps':steps,'deadline':deadline})
+            return self._view(db, now, reliable, run_id)
 
     def settle(self, run_id, job_id, *, outcome, tokens=None, steps=None,
                cleanup_verified=False, checkpoint_ref=None):
         """Record only independently verified worker exit. Unknown usage charges full reservation.
 
-        Overruns are recorded in full and force recovery; never hide an actual
-        budget violation by clipping usage. No automatic retry or promotion.
+        Overruns are recorded in full and force recovery if stop is not already
+        underway. No automatic retry or promotion.
         """
         if cleanup_verified is not True:
             raise ControlError('worker cleanup must be independently verified')
@@ -305,7 +348,7 @@ class ControlLedger:
             _name(checkpoint_ref,'checkpoint_ref')
         elif checkpoint_ref is not None:
             raise ControlError('checkpoint ref only for checkpointed job')
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             row = self._run(db,run_id)
             job = db.execute('SELECT * FROM jobs WHERE run_id=? AND id=?',(run_id,job_id)).fetchone()
             if job is None or job['status'] not in ('ACTIVE','UNKNOWN'):
@@ -319,19 +362,20 @@ class ControlLedger:
                        (outcome,used_t,used_s,checkpoint_ref,run_id,job_id))
             db.execute('UPDATE runs SET tokens_used=tokens_used+?,steps_used=steps_used+?,revision=revision+1 WHERE id=?',
                        (used_t,used_s,run_id))
-            self._event(db,run_id,'job.settled',{'job_id':job_id,'outcome':outcome,'tokens':used_t,'steps':used_s,
+            self._event(db,now,run_id,'job.settled',{'job_id':job_id,'outcome':outcome,'tokens':used_t,'steps':used_s,
                                                 'unknown_tokens':tokens is None,'unknown_steps':steps is None,'overrun':overrun})
             if overrun:
-                self._state(db,run_id,'RECOVERY_REQUIRED')
-                self._event(db,run_id,'budget.violation',{'job_id':job_id})
-            return self._view(db,run_id)
+                if row['state'] != 'STOPPING':
+                    self._state(db,run_id,'RECOVERY_REQUIRED')
+                self._event(db,now,run_id,'budget.violation',{'job_id':job_id})
+            return self._view(db, now, reliable, run_id)
 
     def acknowledge_idle(self, run_id, *, expected_revision, supervisor_verified, checkpoint_ref=None):
         """Confirm no active processes and, for pause/drain, a durable checkpoint."""
         if supervisor_verified is not True:
             raise ControlError('independent idle verification required')
         _int(expected_revision,'expected_revision')
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             row = self._run(db,run_id)
             if row['revision'] != expected_revision or self._held(db,run_id)['n']:
                 raise ControlError('stale revision or unsettled jobs')
@@ -343,29 +387,29 @@ class ControlLedger:
             else:
                 raise ControlError('invalid idle acknowledgement')
             self._state(db,run_id,target,checkpoint=checkpoint_ref)
-            self._event(db,run_id,'supervisor.idle_verified',{'state':target,'checkpoint_ref':checkpoint_ref})
-            return self._view(db,run_id)
+            self._event(db,now,run_id,'supervisor.idle_verified',{'state':target,'checkpoint_ref':checkpoint_ref})
+            return self._view(db, now, reliable, run_id)
 
     def recover_after_crash(self, run_id):
         """Explicit host startup reconciliation; never restarts jobs automatically."""
-        with self._tx() as db:
+        with self._write() as (db, now, reliable):
             row = self._run(db,run_id)
             if row['state'] not in (*ACTIVE,'RECOVERY_REQUIRED'):
                 raise ControlError('run does not require active-worker recovery')
             db.execute("UPDATE jobs SET status='UNKNOWN' WHERE run_id=? AND status='ACTIVE'",(run_id,))
             self._state(db,run_id,'RECOVERY_REQUIRED')
-            self._event(db,run_id,'recovery.required',{})
-            return self._view(db,run_id)
+            self._event(db,now,run_id,'recovery.required',{})
+            return self._view(db, now, reliable, run_id)
 
     def jobs(self, run_id):
-        with self._tx() as db:
+        with self._tx(write=False) as db:
             self._run(db,run_id)
             return [dict(row) for row in db.execute('SELECT * FROM jobs WHERE run_id=? ORDER BY id',(run_id,))]
 
     def events(self, run_id, *, after=0, limit=100):
         _int(after,'after')
         _int(limit,'limit',minimum=1,maximum=1000)
-        with self._tx() as db:
+        with self._tx(write=False) as db:
             self._run(db,run_id)
             rows = db.execute('SELECT * FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT ?',
                               (run_id,after,limit)).fetchall()

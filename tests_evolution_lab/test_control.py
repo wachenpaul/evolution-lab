@@ -1,4 +1,5 @@
 import concurrent.futures
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -109,6 +110,16 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(self.view()['state'],'RECOVERY_REQUIRED')
         with self.assertRaises(ControlError): self.reserve('other')
 
+    def test_overrun_while_stopping_keeps_cleanup_pending(self):
+        self.start()
+        self.reserve(tokens=10)
+        self.cmd('stop', confirmed=True)
+        settled = self.settle(outcome='CANCELLED', tokens=12)
+        self.assertEqual(settled['tokens_used'], 12)
+        self.assertEqual(settled['state'], 'STOPPING')
+        self.assertIn('budget.violation', [e['kind'] for e in self.ledger.events('r')])
+        self.assertEqual(self.idle()['state'], 'STOPPED')
+
     def test_no_double_settle_or_reuse(self):
         self.start(); self.reserve(); self.settle(outcome='CANCELLED')
         with self.assertRaises(ControlError): self.settle(outcome='CANCELLED')
@@ -213,6 +224,56 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaises(ControlError): self.reserve()
         self.now=101
         self.assertEqual(self.view()['active_or_unknown_jobs'],0)
+
+    def test_rejected_admission_cannot_reopen_after_rollback_and_restart(self):
+        self.start()
+        self.reserve(wall_seconds=10)
+        self.now = 111
+        with self.assertRaises(ControlError):
+            self.reserve('expired', wall_seconds=1)
+
+        self.now = 105
+        self.ledger = ControlLedger(self.path, clock=lambda: self.now)
+        self.assertFalse(self.view()['admission_open'])
+        self.assertEqual(self.view()['expired_active_jobs'], ['j'])
+        with self.assertRaises(ControlError):
+            self.reserve('rolled-back', wall_seconds=1)
+        self.assertEqual([job['id'] for job in self.ledger.jobs('r')], ['j'])
+
+    def test_bad_clock_blocks_resume_and_allows_verified_stop(self):
+        self.start()
+        self.cmd('pause')
+        self.idle('ckpt')
+        self.now = 99
+        with self.assertRaises(ControlError):
+            self.cmd('resume', checkpoint_verified=True)
+        self.now = float('nan')
+        self.assertEqual(self.cmd('stop', confirmed=True)['state'], 'STOPPING')
+        self.assertEqual(self.idle()['state'], 'STOPPED')
+        self.assertEqual(self.ledger.events('r')[-1]['at'], 100)
+        self.assertFalse(self.view()['clock_reliable'])
+
+    def test_readers_do_not_reserve_writer_lock(self):
+        self.start()
+        with sqlite3.connect(self.path, isolation_level=None) as writer:
+            writer.execute('BEGIN IMMEDIATE')
+            self.assertEqual(self.view()['state'], 'RUNNING')
+            self.assertEqual(self.ledger.jobs('r'), [])
+            self.assertEqual(self.ledger.events('r')[-1]['kind'], 'command.applied')
+
+    def test_schema_one_migration_preserves_clock_history(self):
+        self.start()
+        self.now = 120
+        self.reserve()
+        with sqlite3.connect(self.path) as db:
+            db.execute('DROP TABLE IF EXISTS clock_guard')
+            db.execute('PRAGMA user_version=1')
+        self.now = 110
+        self.ledger = ControlLedger(self.path, clock=lambda: self.now)
+        self.assertFalse(self.view()['admission_open'])
+        with self.assertRaises(ControlError):
+            self.reserve('rolled-back')
+        self.assertEqual(self.ledger.events('r')[-1]['at'], 120)
 
     def test_completion_requires_confirmation(self):
         self.start()
