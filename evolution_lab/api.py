@@ -15,8 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .archive import ArchiveError
+from .artifacts import ArtifactKind
 from .api_models import (
-    ActivityEvent, AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
+    ActivityEvent, ArtifactRecord, AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
     SchedulerInput, Window,
 )
 from .control import ControlError, ControlLedger
@@ -302,9 +303,49 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         ], next_cursor=records[limit - 1].id if len(records) > limit else None)
 
     @routes.get('/runs/{run_id}/artifacts')
-    def artifacts(run_id: str) -> Page[Record]:
+    def artifacts(run_id: str, after: EventCursor = 0, limit: PageLimit = 100) -> Page[ArtifactRecord]:
         ledger.view(run_id)
-        return Page(items=[])
+        if activity_archive is None:
+            return Page(items=[])
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for artifacts')
+        try:
+            records = activity_archive.artifacts(run_id, after=after, limit=limit + 1)
+        except ValueError:
+            raise HTTPException(422, 'Invalid artifact query') from None
+        return Page(items=[
+            ArtifactRecord(id=item.id, name=item.info.name, kind=item.info.kind.value, size=item.blob.size,
+                           sha256=item.blob.sha256, occurred_at=item.occurred_at, job_id=item.job_id,
+                           snapshot_sha256=item.snapshot_sha256)
+            for item in records[:limit]
+        ], next_cursor=records[limit - 1].id if len(records) > limit else None)
+
+    @routes.get('/runs/{run_id}/artifacts/{artifact_id}', response_class=Response)
+    def artifact(run_id: str, artifact_id: int, preview: bool = False) -> Response:
+        ledger.view(run_id)
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for artifacts')
+        try:
+            found = activity_archive.read_artifact(run_id, artifact_id) if activity_archive is not None else None
+        except ValueError:
+            raise HTTPException(422, 'Invalid artifact query') from None
+        if found is None:
+            raise HTTPException(404, 'Artifact unavailable')
+        record, contents = found
+        if preview:
+            if record.info.kind is ArtifactKind.SNAPSHOT:
+                raise HTTPException(415, 'Snapshot archives are downloadable')
+            if record.info.kind is ArtifactKind.PNG:
+                content_type = 'image/png'
+            elif len(contents) <= 256 * 1024:
+                content_type = 'text/plain'
+            else:
+                raise HTTPException(413, 'Text exceeds the preview limit')
+            headers = {'Content-Security-Policy': "default-src 'none'; sandbox"}
+        else:
+            content_type = 'application/octet-stream'
+            headers = {'Content-Disposition': f'attachment; filename="{record.info.name}"'}
+        return Response(contents, media_type=content_type, headers=headers)
 
     @routes.get('/benchmarks')
     def benchmarks() -> Page[Record]:

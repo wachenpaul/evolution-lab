@@ -34,6 +34,16 @@ export type Job = {
 };
 
 export type RecordSummary = { id: string; label: string; kind: string; status: string; detail?: string };
+export type Artifact = {
+  id: number;
+  name: string;
+  kind: 'text' | 'diff' | 'png' | 'snapshot';
+  size: number;
+  sha256: string;
+  occurred_at: number;
+  job_id: string | null;
+  snapshot_sha256: string | null;
+};
 export type Collection<T> = { items: T[]; next_cursor?: string | null };
 export type Health = { schema_version: 1; status: 'ok'; runtime_enabled: boolean };
 export type MetricWindow = '5m' | '15m' | '1h' | 'run';
@@ -171,6 +181,15 @@ export class LabApi {
 
   activity(runId: string, signal?: AbortSignal) {
     return this.read<{ items: ActivityEvent[]; next_cursor: number | null }>(`${this.runPath(runId)}/activity`, signal);
+  }
+
+  artifacts(runId: string, after: number, signal?: AbortSignal) {
+    return this.read<{ items: Artifact[]; next_cursor: number | null }>(`${this.runPath(runId)}/artifacts?after=${after}`, signal);
+  }
+
+  async artifact(runId: string, identifier: number, preview = false, signal?: AbortSignal) {
+    const response = await this.open(`${this.runPath(runId)}/artifacts/${identifier}${preview ? '?preview=true' : ''}`, { signal });
+    return response.blob();
   }
 
   observer(runId: string, signal?: AbortSignal) {

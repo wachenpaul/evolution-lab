@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
+from .artifacts import ArtifactInfo, ArtifactKind
 from .control import ControlError, ControlLedger
 
 
@@ -118,6 +119,9 @@ def _run_fixtures(args):
             runner.tick()
 
     view = ledger.view(args.run_id)
+    summary = runner.training_summary()
+    report = {'id': args.run_id, 'mode': 'synthetic-fixtures', 'state': view['state'],
+              'suite_sha256': suite.sha256, 'cases': len(suite.cases), 'valid': summary.passed}
     if archive is not None:
         kinds = {
             FixtureOutcome.COMPLETED: ActivityKind.JOB_FINISHED,
@@ -132,11 +136,12 @@ def _run_fixtures(args):
                 payload.update(verdict=evaluation.verdict.value, score=evaluation.score)
             archive.append(ActivityDraft(args.run_id, kinds[result.outcome], job_id=result.job_id, split=Split.TRAIN),
                            payload=json.dumps(payload, sort_keys=True).encode())
+        archive.append(ActivityDraft(args.run_id, ActivityKind.ARTIFACT),
+                       payload=json.dumps(report, sort_keys=True, indent=2).encode(),
+                       artifact=ArtifactInfo('fixture-report.json', ArtifactKind.TEXT))
         archive.append(ActivityDraft(args.run_id, ActivityKind.RUN_STOPPED))
 
-    summary = runner.training_summary()
-    _write({'id': args.run_id, 'mode': 'synthetic-fixtures', 'state': view['state'],
-            'suite_sha256': suite.sha256, 'cases': len(suite.cases), 'valid': summary.passed})
+    _write(report)
     return 0 if view['state'] == 'COMPLETED' and summary.passed == len(suite.cases) else 3
 
 

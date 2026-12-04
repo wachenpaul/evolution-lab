@@ -20,6 +20,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Callable
 
+from .artifacts import ArtifactInfo, ArtifactKind, validate_artifact
 from .evaluation import Split
 from .run_manifest import MAX_SAFE_INTEGER, SHA256
 
@@ -29,7 +30,7 @@ MAX_TOTAL_BLOB_BYTES = 4 * 1024 * 1024 * 1024
 MAX_EVENTS = 1_000_000
 MAX_PAGE = 200
 _APPLICATION_ID = 0x454C4152
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}')
 
 
@@ -144,6 +145,24 @@ class ArchiveUsage:
     events: int
 
 
+@dataclass(frozen=True, slots=True)
+class PublishedArtifact:
+    id: int
+    info: ArtifactInfo
+    blob: BlobRef
+    occurred_at: float
+    job_id: str | None
+    snapshot_sha256: str | None
+
+
+_ARTIFACT_SCHEMA = """CREATE TABLE artifacts (
+    sequence INTEGER PRIMARY KEY REFERENCES activities (sequence),
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    snapshot_sha256 TEXT
+)"""
+
+
 _SCHEMA = (
     """CREATE TABLE blobs (
         sha256 TEXT PRIMARY KEY,
@@ -187,7 +206,21 @@ _SCHEMA = (
         blobs INTEGER NOT NULL CHECK (blobs >= 0)
     )""",
     'INSERT INTO usage (id, blob_bytes, blobs) VALUES (1, 0, 0)',
+    _ARTIFACT_SCHEMA,
 )
+
+_VISIBLE_ARTIFACTS = '''SELECT a.management_cursor, a.occurred_at, a.job_id, b.sha256,
+                              b.size, f.name, f.kind, f.snapshot_sha256
+                       FROM artifacts f
+                       JOIN activities a ON a.sequence = f.sequence
+                       JOIN blobs b ON b.sha256 = a.blob_sha256
+                       WHERE a.run_id = ? AND (a.split IS NULL OR a.split = ?)'''
+
+
+def _published_artifact(row) -> PublishedArtifact:
+    return PublishedArtifact(row['management_cursor'], ArtifactInfo(row['name'], ArtifactKind(row['kind'])),
+                             BlobRef(row['sha256'], row['size']), row['occurred_at'], row['job_id'],
+                             row['snapshot_sha256'])
 
 
 def _draft(row):
@@ -240,6 +273,9 @@ class ActivityArchive:
                 for statement in _SCHEMA:
                     db.execute(statement)
                 db.execute(f'PRAGMA application_id = {_APPLICATION_ID}')
+                db.execute(f'PRAGMA user_version = {_SCHEMA_VERSION}')
+            elif (app_id, version) == (_APPLICATION_ID, 1):
+                db.execute(_ARTIFACT_SCHEMA)
                 db.execute(f'PRAGMA user_version = {_SCHEMA_VERSION}')
             elif (app_id, version) != (_APPLICATION_ID, _SCHEMA_VERSION):
                 raise ArchiveError('unrecognized activity archive schema')
@@ -332,10 +368,14 @@ class ActivityArchive:
         if job['terminal_sequence'] is not None and event.kind not in (ActivityKind.OBSERVER_SUMMARY, ActivityKind.ERROR):
             raise ArchiveError('activity job is already terminal')
 
-    def append(self, event: ActivityDraft, *, payload: bytes | BlobRef | None = None) -> ArchivedActivity:
+    def append(self, event: ActivityDraft, *, payload: bytes | BlobRef | None = None,
+               artifact: ArtifactInfo | None = None) -> ArchivedActivity:
         """Publish one bounded event and its referenced blob in a single transaction."""
         if type(event) is not ActivityDraft:
             raise ValueError('typed activity draft required')
+        if artifact is not None and (type(artifact) is not ArtifactInfo or payload is None
+                                     or event.kind not in (ActivityKind.ARTIFACT, ActivityKind.DIFF)):
+            raise ValueError('artifact publication requires a typed artifact and an artifact event')
         occurred_at = self._clock()
         if type(occurred_at) not in (int, float) or not 0 <= occurred_at <= MAX_SAFE_INTEGER:
             raise ArchiveError('activity clock returned an invalid timestamp')
@@ -359,7 +399,29 @@ class ActivityArchive:
             if event.kind in _TERMINAL_KINDS:
                 db.execute('UPDATE jobs SET terminal_sequence = ? WHERE run_id = ? AND job_id = ?',
                            (sequence, event.run_id, event.job_id))
+            if artifact is not None:
+                body = payload if type(payload) is bytes else self._read_verified_blob(db, blob)
+                digest = validate_artifact(artifact, body)
+                db.execute('INSERT INTO artifacts VALUES (?, ?, ?, ?)',
+                           (sequence, artifact.name, artifact.kind.value, digest))
         return ArchivedActivity(sequence, occurred_at, event, blob)
+
+    def artifacts(self, run_id: str, *, after: int = 0, limit: int = 100) -> tuple[PublishedArtifact, ...]:
+        _pagination(run_id, after, limit)
+        with self._transaction() as db:
+            rows = db.execute(_VISIBLE_ARTIFACTS + ' AND a.management_cursor > ? ORDER BY a.management_cursor LIMIT ?',
+                              (run_id, Split.TRAIN.value, after, limit))
+            return tuple(_published_artifact(row) for row in rows)
+
+    def read_artifact(self, run_id: str, artifact_id: int) -> tuple[PublishedArtifact, bytes] | None:
+        _pagination(run_id, artifact_id, 1)
+        with self._transaction() as db:
+            row = db.execute(_VISIBLE_ARTIFACTS + ' AND a.management_cursor = ?',
+                             (run_id, Split.TRAIN.value, artifact_id)).fetchone()
+            if row is None:
+                return None
+            artifact = _published_artifact(row)
+            return artifact, self._read_verified_blob(db, artifact.blob)
 
     def replay(self, run_id: str, *, after: int = 0, limit: int = 100) -> tuple[ActivityPreview, ...]:
         """Replay safe management metadata with a per-run cursor and no held splits."""

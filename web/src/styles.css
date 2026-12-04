@@ -250,3 +250,4 @@ tr:last-child td { border-bottom: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.artifact-image { display: block; max-width: 100%; max-height: 36rem; object-fit: contain; margin: 1rem auto; }

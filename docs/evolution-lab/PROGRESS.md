@@ -79,7 +79,8 @@
 - The loopback API validates draft manifests, checks revisions and local credentials, restores command acknowledgements after a restart, and serves cursor replay, scheduler state and an optional activity archive. Store-backed metrics retain absence and source. Protected activity and raw blobs stay outside the default dashboard projection.
 - Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, the benchmark factory projection, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
 - A Chromium pilot submitted real local HTML forms in the synthetic issue-triage and calendar apps. The harness independently verified both outcomes, confirmed a fresh instance was unaffected, and reset all fixtures.
-- All 269 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All four Chromium browser tests passed.
+- The operator artifact index supports inert previews for declared reports, diffs and PNGs plus exact byte downloads and verified USTAR snapshots. Chromium verified preview and download of the generated synthetic fixture report. Archive tests cover schema migration, digest validation and exclusion of protected artifacts.
+- All 273 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All four Chromium browser tests passed.
 
 ## Phase acceptance
 

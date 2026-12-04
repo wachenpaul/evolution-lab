@@ -136,6 +136,17 @@ class Record(BaseModel):
     detail: str | None = None
 
 
+class ArtifactRecord(BaseModel):
+    id: int
+    name: str
+    kind: Literal['text', 'diff', 'png', 'snapshot']
+    size: int
+    sha256: str
+    occurred_at: float
+    job_id: str | None
+    snapshot_sha256: str | None
+
+
 T = TypeVar('T')
 
 

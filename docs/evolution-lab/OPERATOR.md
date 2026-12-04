@@ -33,6 +33,8 @@ Provide `EVOLUTION_LAB_CONTROL_TOKEN` through the operator environment to author
 
 With an operator token configured, `--review-db` and `--factory-db` connect the trusted mutation review and benchmark factory stores. Evolution shows review summaries for the selected run's candidate. Benchmarks shows the state of proposed families. These projections omit private report content and identities of evaluators and reviewers.
 
+The Artifacts view requires operator access. It previews UTF-8 logs, structured reports, diffs and bounded PNG screenshots. Downloads include the original bytes and SHA-256 metadata remains visible in the preview. Verified USTAR snapshots are available as downloads. The fixed synthetic reference run publishes its own `fixture-report.json`. Held-out material and raw, undeclared archive blobs stay outside this view.
+
 ## CLI stop and recovery
 
 ```sh

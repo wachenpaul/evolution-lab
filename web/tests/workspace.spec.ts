@@ -28,6 +28,12 @@ test('opens the actual fixture archive and replays its run', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Follow events' })).toBeVisible();
   await page.getByRole('button', { name: 'Replay from start' }).click();
   await expect(page.getByRole('list', { name: 'Run events' })).toBeVisible();
+  await page.getByRole('link', { name: 'Artifacts', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview fixture-report.json' }).click();
+  await expect(page.locator('pre').getByText(/"valid": 45/)).toBeVisible();
+  const pendingDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download fixture-report.json' }).click();
+  expect((await pendingDownload).suggestedFilename()).toBe('fixture-report.json');
 });
 
 test('confirms a stop and displays the server acknowledgement', async ({ page }) => {

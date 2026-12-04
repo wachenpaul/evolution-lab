@@ -2,6 +2,7 @@ import { Activity, ArrowRight, ArrowUpRight, CircleDot, LockKeyhole, Pause, Play
 import { useCallback, useState, type FormEvent } from 'react';
 import { type AuditEvent, type Health, type LabApi, type RecordSummary, type RunControl } from './api';
 import { eventLabel, JobTable, TelemetryPanel } from './Control';
+import { ArtifactsPanel } from './Artifacts';
 import { useResource, useRunEvents, type Resource } from './resources';
 import { count, Empty, FieldList, formatTime, MetricStrip, PageHeading, Panel, ResourceNotice, RunFacts, Status } from './ui';
 
@@ -175,7 +176,8 @@ export function RecordsView({ api, name, run, refresh, openSettings }: {
   const config = collections[name];
   return <>
     <PageHeading section={config.section} title={config.title} description={config.description} />
-    <RecordPanel api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined} refresh={refresh} openSettings={openSettings} />
+    {name === 'artifacts' ? <ArtifactsPanel key={run?.id} api={api} runId={run?.id} refresh={refresh} openSettings={openSettings} /> :
+      <RecordPanel api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined} refresh={refresh} openSettings={openSettings} />}
     {name === 'benchmarks' && <RecordPanel api={api} name="factory" refresh={refresh} openSettings={openSettings} />}
     {name === 'evolution' && run && <Panel title="Selected run" actions={<Waypoints size={17} className="muted" />}><RunFacts run={run} /></Panel>}
   </>;
