@@ -9,7 +9,7 @@
 - [x] 20 tests passed on Python 3.13.5, including actual HTTP/SSE mock-server requests and four simultaneous client requests.
 - [x] The development branch contains P0 commit `fd50244a704acc48ff406902351ed42ba02c25ec`. Its pinned upstream commit is an ancestor and matches `origin/main` at the time of this check.
 - [x] The development checkout uses `origin` for `wachenpaul/evolution-lab` and `upstream` for `jennyzzt/dgm`. The upstream pin and Apache-2.0 license remain intact.
-- [ ] BLOCKED on target host access. Qwen server, RTX 5090, Windows/WSL2 and container isolation checks remain pending. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
+- [ ] Target verification is deferred until the software implementation is ready. Qwen, RTX 5090, Windows/WSL2 and real container isolation remain unverified. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [ ] P0 remaining: exact model/engine revisions, real hardware matrix and profile selection; full-loop pilot depends on P1 and P2.
 
 ## P0 profile verification preparation
@@ -72,10 +72,24 @@
 - [x] `python -m unittest discover -s tests_evolution_lab -v` passed all 116 tests on Python 3.12.14. `python -m pytest -q tests` passed all 22 legacy unit tests with the existing asyncio subprocess teardown warning.
 - [ ] Follow the [target acceptance checklist](TARGET-ACCEPTANCE.md) once authorized target access is available.
 
+## Software integration
+
+- The pinned synthetic reference suite covers five families, three difficulty levels and three seeds. The explicit local fixture run passed all 45 cases and recorded independently assessed outcomes, job admissions and settlements. The CLI starts only a fixed reference implementation in this mode.
+- The loopback API validates draft manifests, checks revisions and local credentials, restores command acknowledgements after a restart, and serves cursor replay, scheduler state and an optional activity archive. Store-backed metrics retain absence and source. Protected activity and raw blobs stay outside the default dashboard projection.
+- Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
+- The latest verification ran 242 Evolution Lab tests, all passing on Python 3.12.14. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All three Chromium browser tests passed.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
-| P0 | Target verification blocked | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline, measured hardware performance. |
-| P1 | Software in progress | Trusted provider and worker integration, isolated export and verifier execution, hard runtime controls, recovery and a reproducible local baseline. |
-| P2–P9 | Open | Benchmark pilots, production control and telemetry, evidence, experience, curriculum, comparative research and release gates documented in the roadmap. |
+| P0 | Software probe ready, target deferred | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
+| P1 | Fixture supervisor, sandbox policy and loopback provider verified in software | Trusted Docker lifecycle, isolated artifact capture, mutation sandbox and actual cleanup, cancellation, recovery and Qwen baseline on the target host. |
+| P2 | Synthetic suite and independent reference checks verified | Real isolated browser resets, executable coding/app fixtures and reviewed upstream adapter pilots. |
+| P3 | Local control, archive, metrics and browser application verified with synthetic data | Production event publishers and worker integration, source-linked observer summaries, hardware telemetry and target cancellation/concurrency. |
+| P4 | Paired analysis and release separation verified in software | Orchestrated staged review for isolated candidates and independent locked evaluations. |
+| P5 | Train-only trace analysis verified in software | Archived trajectory integration and isolated evaluation of proposed capabilities. |
+| P6 | Versioned deterministic L1–L3 families verified in software | Executable family pilots and broader calibrated difficulty tiers. |
+| P7 | Curriculum allocation and persistent quarantine decisions verified in software | Independent validation of real approved families and a controlled curriculum pilot. |
+| P8 | Capability provenance and paired comparison design verified in software | Persisted cross-run evidence and limited authorized comparative experiments. |
+| P9 | Local browser checks, CLI stop request and ledger backup/restore verified in software | End-to-end target soak, actual worker cleanup, Windows launch verification and release review. |
