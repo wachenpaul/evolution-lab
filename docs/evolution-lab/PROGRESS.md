@@ -50,6 +50,11 @@
 - [x] The learning projection accepts only valid training results. It excludes validation and holdout records, IDs, scores and detailed check results. The verifier input has to come from a trusted state capture in the future isolated runtime.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_evaluation.py -v` passed all 10 verifier contract tests. Real browser reset, protected verifier execution and benchmark pilots remain open.
 
+## P1 artifact validation
+
+- [x] Added an in-memory reader for bounded, uncompressed USTAR exports of regular `agent/` files. It rejects links, extension metadata, unsafe paths, malformed framing and excess data before returning immutable bytes and their identity.
+- [x] `python -m unittest discover -s tests_evolution_lab -p 'test_snapshot*.py' -v` passed 17 tests. A GNU USTAR one-file round trip also passed. Trusted capture after verified worker exit remains open.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
