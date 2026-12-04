@@ -118,14 +118,18 @@ def _last_event_id(value: str | None) -> int:
     return int(value)
 
 
+def validate_management_token(token: str | None) -> None:
+    if token is not None and (len(token) < 32 or not token.isascii() or not token.isprintable()
+                              or any(character.isspace() for character in token)):
+        raise ValueError('Management token must contain at least 32 printable ASCII characters without spaces')
+
+
 def create_app(ledger: ControlLedger, *, token: str | None = None, control_origin: str = LOCAL_ORIGIN,
                runtime: RuntimeAccess | None = None, web_directory: Path | None = None,
                metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None,
                review_store: MutationReviewStore | None = None, factory_store: FactoryStore | None = None) -> FastAPI:
     """Build the local API. A deployment without a runtime cannot start a run."""
-    if token is not None and (len(token) < 32 or not token.isascii() or not token.isprintable()
-                              or any(character.isspace() for character in token)):
-        raise ValueError('Management token must contain at least 32 printable ASCII characters without spaces')
+    validate_management_token(token)
     app = FastAPI(title='Evolution Lab', version='1', docs_url=None, redoc_url=None, openapi_url=None,
                   telemetry={'tracing': False, 'metrics': False, 'logs': False})
     app.add_middleware(BoundedControlBody)
@@ -222,6 +226,9 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         if body.action in ('start', 'resume'):
             if runtime is None or runtime.authorize(body.action, ledger.view(run_id)) is not True:
                 raise HTTPException(403, 'Trusted runtime approval is required')
+        resume = getattr(runtime, 'resume_command', None)
+        if body.action == 'resume' and resume is not None:
+            return _control_view(resume(run_id, command))
         return _control_view(ledger.command(run_id, **command))
 
     @routes.patch('/runs/{run_id}/scheduler', dependencies=write)

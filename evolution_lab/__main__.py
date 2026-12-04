@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from dataclasses import asdict
 import json
 import os
@@ -13,7 +14,6 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
-from .artifacts import ArtifactInfo, ArtifactKind
 from .control import ControlError, ControlLedger
 
 
@@ -34,6 +34,8 @@ def _parser():
     serve.add_argument('--archive-dir', type=Path, help='optional trusted activity directory')
     serve.add_argument('--review-db', type=Path, help='optional trusted mutation review database')
     serve.add_argument('--factory-db', type=Path, help='optional trusted benchmark factory database')
+    serve.add_argument('--reference-run', help='prepare a fresh managed synthetic reference run')
+    serve.add_argument('--confirm-fixtures', action='store_true', help='allow local operator Start for that fixture run')
 
     for name in ('status', 'stop'):
         action = commands.add_parser(name, help=f'{name} a run through the local trusted database')
@@ -93,8 +95,7 @@ def _request_stop(ledger, run_id, reason):
 
 
 def _run_fixtures(args):
-    from .evaluation import Split
-    from .fixture_runner import FixtureOutcome, FixtureSupervisor
+    from .fixture_runner import FixtureSupervisor, archive_fixture_completion
 
     if not args.confirm:
         raise ValueError('Recording a synthetic run requires --confirm')
@@ -123,30 +124,14 @@ def _run_fixtures(args):
     report = {'id': args.run_id, 'mode': 'synthetic-fixtures', 'state': view['state'],
               'suite_sha256': suite.sha256, 'cases': len(suite.cases), 'valid': summary.passed}
     if archive is not None:
-        kinds = {
-            FixtureOutcome.COMPLETED: ActivityKind.JOB_FINISHED,
-            FixtureOutcome.FAILED: ActivityKind.JOB_FAILED,
-            FixtureOutcome.CANCELLED: ActivityKind.JOB_CANCELLED,
-            FixtureOutcome.TIMED_OUT: ActivityKind.JOB_CANCELLED,
-        }
-        for result in runner.results:
-            evaluation = result.evaluation
-            payload = {'outcome': result.outcome.value, 'steps': result.steps}
-            if evaluation is not None:
-                payload.update(verdict=evaluation.verdict.value, score=evaluation.score)
-            archive.append(ActivityDraft(args.run_id, kinds[result.outcome], job_id=result.job_id, split=Split.TRAIN),
-                           payload=json.dumps(payload, sort_keys=True).encode())
-        archive.append(ActivityDraft(args.run_id, ActivityKind.ARTIFACT),
-                       payload=json.dumps(report, sort_keys=True, indent=2).encode(),
-                       artifact=ArtifactInfo('fixture-report.json', ArtifactKind.TEXT))
-        archive.append(ActivityDraft(args.run_id, ActivityKind.RUN_STOPPED))
+        archive_fixture_completion(archive, args.run_id, runner.results, report)
 
     _write(report)
     return 0 if view['state'] == 'COMPLETED' and summary.passed == len(suite.cases) else 3
 
 
 def _serve(args):
-    from .api import create_app
+    from .api import create_app, validate_management_token
     import uvicorn
 
     if not 1024 <= args.port <= 65535:
@@ -160,8 +145,12 @@ def _serve(args):
     web = args.web
     if web is not None and not (web / 'index.html').is_file():
         raise ValueError('Web directory must contain the built index.html')
+    token = os.environ.get('EVOLUTION_LAB_CONTROL_TOKEN')
+    validate_management_token(token)
+    if args.reference_run is not None and (not args.confirm_fixtures or token is None):
+        raise ValueError('Managed fixtures require --confirm-fixtures and a local operator token')
     ledger = ControlLedger(args.db)
-    options = dict(token=os.environ.get('EVOLUTION_LAB_CONTROL_TOKEN'), control_origin=origin, web_directory=web)
+    options = dict(token=token, control_origin=origin, web_directory=web)
     if args.archive_dir is not None:
         options['activity_archive'] = ActivityArchive(args.archive_dir)
     if args.metrics_db is not None:
@@ -173,9 +162,16 @@ def _serve(args):
     if args.factory_db is not None:
         from .factory_store import FactoryStore
         options['factory_store'] = FactoryStore(args.factory_db)
+    runtime = None
+    if args.reference_run is not None:
+        from .managed_runtime import ManagedFixtureRuntime
+        runtime = ManagedFixtureRuntime(ledger, args.reference_run, _reference_suite(),
+                                        archive=options.get('activity_archive'))
+        options['runtime'] = runtime
     app = create_app(ledger, **options)
-    uvicorn.run(app, host='127.0.0.1', port=args.port, proxy_headers=False, access_log=False,
-                timeout_keep_alive=5, limit_concurrency=64)
+    with runtime.running() if runtime is not None else nullcontext():
+        uvicorn.run(app, host='127.0.0.1', port=args.port, proxy_headers=False, access_log=False,
+                    timeout_keep_alive=5, limit_concurrency=64)
     return 0
 
 

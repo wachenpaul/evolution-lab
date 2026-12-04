@@ -80,7 +80,8 @@
 - Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, the benchmark factory projection, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
 - A Chromium pilot submitted real local HTML forms in the synthetic issue-triage and calendar apps. The harness independently verified both outcomes, confirmed a fresh instance was unaffected, and reset all fixtures.
 - The operator artifact index supports inert previews for declared reports, diffs and PNGs plus exact byte downloads and verified USTAR snapshots. Chromium verified preview and download of the generated synthetic fixture report. Archive tests cover schema migration, digest validation and exclusion of protected artifacts.
-- All 273 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All four Chromium browser tests passed.
+- All 288 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All four Chromium browser tests passed.
+- The operator API can control an explicitly prepared managed reference run. Tests covered start, pause, verified resume, idempotent acknowledgement, rejection of unrelated runs and clean service shutdown. Snapshot jobs separately verify the pinned archive after cleanup and respect stop commands across processes.
 
 ## Phase acceptance
 
@@ -90,7 +91,7 @@
 | P1 | Fixture supervisor, bounded Docker fixture lifecycle and loopback provider verified in software | Reviewed image and live scheduler integration, isolated artifact capture, candidate runtime and actual cleanup, cancellation, recovery and Qwen baseline on the target host. |
 | P2 | Synthetic suite, local browser forms and independent reference checks verified | Sandboxed candidate browser execution, executable coding/app fixtures and reviewed upstream adapter pilots. |
 | P3 | Local control, archive, metrics, source-linked observer and browser application verified with synthetic data | Production event publishers and worker integration, hardware telemetry and target cancellation/concurrency. |
-| P4 | Paired analysis, sealed evidence, and revisioned human decisions verified in software | Orchestrated staged review for isolated candidates and independent locked evaluations. |
+| P4 | Predeclared staged evaluation, sealed evidence, and revisioned human decisions verified in software | Controlled trials of isolated candidates and the independent locked suite on the target. |
 | P5 | Train-only trace analysis verified in software | Archived trajectory integration and isolated evaluation of proposed capabilities. |
 | P6 | Versioned deterministic L1–L3 families verified in software | Executable family pilots and broader calibrated difficulty tiers. |
 | P7 | Curriculum allocation and persistent quarantine decisions verified in software | Independent validation of real approved families and a controlled curriculum pilot. |

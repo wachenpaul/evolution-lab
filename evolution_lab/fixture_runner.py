@@ -16,9 +16,11 @@ from dataclasses import dataclass
 from enum import Enum
 from threading import RLock
 
+from .archive import ActivityArchive, ActivityDraft, ActivityKind
+from .artifacts import ArtifactInfo, ArtifactKind
 from .benchmarks import MAX_CASES, BenchmarkCase, BenchmarkSuite, FixtureSession
 from .control import ControlError, ControlLedger
-from .evaluation import Evaluation, TrainingEvidence, Verdict, release_training_evidence
+from .evaluation import Evaluation, Split, TrainingEvidence, Verdict, release_training_evidence
 
 
 MAX_FIXTURE_SLOTS = 4
@@ -41,6 +43,30 @@ class FixtureResult:
     outcome: FixtureOutcome
     steps: int
     evaluation: Evaluation | None = None
+    split: Split = Split.TRAIN
+
+
+_ARCHIVE_OUTCOMES = {
+    FixtureOutcome.COMPLETED: ActivityKind.JOB_FINISHED,
+    FixtureOutcome.FAILED: ActivityKind.JOB_FAILED,
+    FixtureOutcome.CANCELLED: ActivityKind.JOB_CANCELLED,
+    FixtureOutcome.TIMED_OUT: ActivityKind.JOB_CANCELLED,
+}
+
+
+def archive_fixture_completion(archive: ActivityArchive, run_id: str, results: tuple[FixtureResult, ...],
+                               report: dict) -> None:
+    for result in results:
+        evaluation = result.evaluation
+        payload = {'outcome': result.outcome.value, 'steps': result.steps}
+        if evaluation is not None:
+            payload.update(verdict=evaluation.verdict.value, score=evaluation.score)
+        archive.append(ActivityDraft(run_id, _ARCHIVE_OUTCOMES[result.outcome], job_id=result.job_id,
+                                    split=result.split), payload=json.dumps(payload, sort_keys=True).encode())
+    archive.append(ActivityDraft(run_id, ActivityKind.ARTIFACT),
+                   payload=json.dumps(report, sort_keys=True, indent=2).encode(),
+                   artifact=ArtifactInfo('fixture-report.json', ArtifactKind.TEXT))
+    archive.append(ActivityDraft(run_id, ActivityKind.RUN_STOPPED))
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +196,7 @@ class FixtureSupervisor:
             self._recovery_reason = "fixture settlement is uncertain"
             raise FixtureRunnerError(self._recovery_reason) from exc
         del self._active[job_id]
-        self._results.append(FixtureResult(job_id, outcome, fixture.steps, evaluation))
+        self._results.append(FixtureResult(job_id, outcome, fixture.steps, evaluation, fixture.case.request.split))
 
     def _cancel_active(self) -> None:
         for job_id in tuple(self._active):
@@ -276,7 +302,14 @@ class FixtureSupervisor:
     def resume(self, *, command_id: str, actor: str, reason: str) -> FixtureProgress:
         """Resume the still-pending plan only after checking the ledger checkpoint."""
         with self._lock:
+            return self._progress(self.resume_control(command_id=command_id, actor=actor, reason=reason))
+
+    def resume_control(self, *, command_id: str, actor: str, reason: str,
+                       expected_revision: int | None = None, confirmed: bool = False) -> dict:
+        with self._lock:
             view = self._ledger.view(self._run_id)
+            if expected_revision is not None and expected_revision != view['revision']:
+                raise ControlError('stale revision')
             if (view["state"] != "PAUSED" or self._recovery_reason or self._active
                 or not self._known_jobs() or self._time() is None or self._checkpoint is None
                 or self._checkpoint != view["checkpoint_ref"]
@@ -284,10 +317,11 @@ class FixtureSupervisor:
             ):
                 raise FixtureRunnerError("fixture checkpoint cannot be verified")
             view = self._ledger.command(self._run_id, command_id=command_id, actor=actor, action="resume",
-                                        expected_revision=view["revision"], reason=reason, checkpoint_verified=True)
+                                        expected_revision=view["revision"], reason=reason, checkpoint_verified=True,
+                                        confirmed=confirmed)
             self._checkpoint = None
             self._admission_reason = None
-            return self._progress(view)
+            return view
 
     def tick(self) -> FixtureProgress:
         """Admit at most one batch and advance at most one action per active slot."""

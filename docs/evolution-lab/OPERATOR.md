@@ -35,6 +35,12 @@ With an operator token configured, `--review-db` and `--factory-db` connect the 
 
 The Artifacts view requires operator access. It previews UTF-8 logs, structured reports, diffs and bounded PNG screenshots. Downloads include the original bytes and SHA-256 metadata remains visible in the preview. Verified USTAR snapshots are available as downloads. The fixed synthetic reference run publishes its own `fixture-report.json`. Held-out material and raw, undeclared archive blobs stay outside this view.
 
+To exercise Start, Pause, Drain, Resume and Stop against a managed synthetic reference run, supply an operator token and a fresh run ID. The service prepares the fixture queue in `READY`. Work begins only after an operator selects Start. Resume requires the supervisor to verify its checkpoint. The managed queue contains only the fixed training reference suite.
+
+```sh
+python -m evolution_lab serve --db results/control.db --web web/dist --archive-dir results/activity --reference-run managed-reference --confirm-fixtures
+```
+
 ## CLI stop and recovery
 
 ```sh
