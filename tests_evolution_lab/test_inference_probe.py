@@ -1,0 +1,206 @@
+import json
+import re
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from evolution_lab import inference_probe as p
+
+
+class MockHandler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.0'
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.server.mode == 'redirect':
+            self.send_response(302)
+            self.send_header('Location', 'http://example.invalid/')
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps({'data': [{'id': p.DEFAULT_MODEL}]}).encode())
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+        self.end_headers()
+        ticket = re.search(r'T-\d{6}', request['messages'][0]['content']).group()
+        def emit(delta=None, finish=None, usage=None):
+            obj = {'model': p.DEFAULT_MODEL if self.server.mode != 'wrong_model' else 'different',
+                   'choices': [] if usage else [{'index': 0, 'delta': delta or {}, 'finish_reason': finish}]}
+            if usage:
+                obj['usage'] = usage
+            self.wfile.write(('data: '+json.dumps(obj, ensure_ascii=False)+'\n\n').encode())
+            self.wfile.flush()
+        with self.server.lock:
+            self.server.active += 1
+            self.server.peak = max(self.server.peak, self.server.active)
+        try:
+            time.sleep(.025)
+            emit({'reasoning_content': 'Prüfung ✓'})
+            if self.server.mode == 'malformed':
+                self.wfile.write(b'data: {invalid\n\n')
+                return
+            if request.get('tools'):
+                emit({'tool_calls': [{'index': 0, 'id': 'call-'+ticket, 'function': {'name':'record_', 'arguments':'{"ticket":"'}}]})
+                emit({'tool_calls': [{'index': 0, 'function': {'name':'ticket', 'arguments': ('WRONG' if self.server.mode == 'wrong_args' else ticket)+'"}'}}]})
+                emit(finish='tool_calls')
+            else:
+                answer = ':30' if 'sum(x*x' in request['messages'][0]['content'] else ':C'
+                emit({'content': ticket})
+                emit({'content': answer}, finish='length' if self.server.mode == 'length' else 'stop')
+            if self.server.mode != 'missing_usage':
+                emit(usage={'prompt_tokens': 100, 'completion_tokens': 20})
+            if self.server.mode != 'truncated':
+                self.wfile.write(b'data: [DONE]\n\n')
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            with self.server.lock:
+                self.server.active -= 1
+
+
+class ProbeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), MockHandler)
+        cls.server.lock = threading.Lock()
+        cls.server.active = cls.server.peak = 0
+        cls.server.mode = 'ok'
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.url = f'http://127.0.0.1:{cls.server.server_port}/v1'
+        cls.client = p.Client(cls.url, 3)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+
+    def setUp(self):
+        self.server.mode = 'ok'
+        self.server.peak = 0
+
+    def test_endpoint_validation(self):
+        self.assertEqual(p.local_url(self.url+'/'), self.url)
+        for url in ('https://127.0.0.1:8888/v1','http://192.168.1.1:8888/v1',
+                    'http://127.0.0.1:8888/v1?x=y','http://evil@127.0.0.1:8888/v1',
+                    'http://127.0.0.1/v1','http://127.0.0.1:8888/v2'):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                p.local_url(url)
+
+    def test_redirect_rejected(self):
+        self.server.mode = 'redirect'
+        with self.assertRaises(p.ProtocolError):
+            self.client.models()
+
+    def test_models(self):
+        self.assertEqual(self.client.models(), [p.DEFAULT_MODEL])
+
+    def test_coding(self):
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(0), 512)
+        self.assertTrue(result['correct'])
+        self.assertEqual(result['completion_tokens'], 20)
+        self.assertIsNotNone(result['first_output_event_s'])
+        self.assertNotIn('content', result)
+
+    def test_browser(self):
+        self.assertTrue(p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(1),512)['correct'])
+
+    def test_fragmented_tool_call(self):
+        self.assertTrue(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(2),512)['correct'])
+
+    def test_wrong_arguments(self):
+        self.server.mode='wrong_args'
+        self.assertFalse(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(2),512)['correct'])
+
+    def test_wrong_model(self):
+        self.server.mode='wrong_model'
+        self.assertFalse(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)['correct'])
+
+    def test_length_not_success(self):
+        self.server.mode='length'
+        result = p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)
+        self.assertFalse(result['correct'])
+        self.assertEqual(result['finish_reason'],'length')
+
+    def test_truncated_stream(self):
+        self.server.mode='truncated'
+        result=p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)
+        self.assertEqual(result['status'],'error')
+        self.assertIsNone(result['completion_tokens'])
+
+    def test_malformed_stream(self):
+        self.server.mode='malformed'
+        self.assertEqual(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)['status'],'error')
+
+    def test_missing_usage(self):
+        self.server.mode='missing_usage'
+        result=p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)
+        self.assertTrue(result['correct'])
+        self.assertIsNone(result['completion_tokens'])
+        self.assertIsNone(result['e2e_completion_tps'])
+
+    def test_parallel_isolation_and_aggregate(self):
+        result=p.trial(self.client,p.DEFAULT_MODEL,4,0,512,0)
+        self.assertEqual(result['valid'],24)
+        self.assertEqual(self.server.peak,4)
+        self.assertEqual(result['peak_client_inflight'],4)
+        self.assertEqual(len({r['ticket'] for r in result['results']}),24)
+        self.assertAlmostEqual(result['aggregate_reported_completion_tps'],480/result['wall_s'])
+
+    def test_aggregate_unknown_if_usage_missing(self):
+        self.server.mode='missing_usage'
+        result=p.trial(self.client,p.DEFAULT_MODEL,4,0,512,0)
+        self.assertIsNone(result['aggregate_reported_completion_tps'])
+        self.assertEqual(result['missing_usage'],24)
+
+    def test_peak_overlap(self):
+        self.assertEqual(p.peak_overlap([(0,2),(1,3),(2,4)]),2)
+        self.assertEqual(p.peak_overlap([]),0)
+
+    def test_fixture_sustained(self):
+        c=p.fixture(0,0,3)
+        self.assertEqual(c['expected'],'T-000000,0001,1\nT-000000,0002,4\nT-000000,0003,9')
+        self.assertTrue(p.check_result({'finish_reason':'stop','tool_calls':[],'content':c['expected']},c))
+
+    def test_exclusive_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'report.json'
+            p.write_report(f,{'value':None})
+            with self.assertRaises(FileExistsError):
+                p.write_report(f,{'value':0})
+            self.assertEqual(json.loads(f.read_text()),{'value':None})
+
+    def test_preflight_cli(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(p,'hardware',return_value={}):
+            f=Path(d)/'report.json'
+            self.assertEqual(p.main(['preflight','--url',self.url,'--output',str(f)]),0)
+            self.assertTrue(json.loads(f.read_text())['model_present'])
+
+    def test_bakeoff_explicit_confirmation(self):
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as ex:
+            p.main(['bakeoff','--url',self.url,'--output',str(Path(d)/'report.json')])
+        self.assertEqual(ex.exception.code,2)
+
+    def test_bakeoff_cli(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(p,'hardware',return_value={}):
+            f=Path(d)/'report.json'
+            code=p.main(['bakeoff','--url',self.url,'--output',str(f),'--confirm-bakeoff','--concurrency','1','2','--repeats','1'])
+            report=json.loads(f.read_text())
+            self.assertEqual(code,0)
+            self.assertEqual(len(report['trials']),2)
+            self.assertEqual(sum(t['valid'] for t in report['trials']),48)
+
+
+if __name__ == '__main__':
+    unittest.main()
