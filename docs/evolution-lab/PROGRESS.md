@@ -11,6 +11,11 @@
 - [ ] BLOCKED on target host access. Qwen server, RTX 5090, Windows/WSL2 and container isolation checks remain pending. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [ ] P0 remaining: exact model/engine revisions, real hardware matrix and profile selection; full-loop pilot depends on P1 and P2.
 
+## P0 profile verification preparation
+
+- [x] Added optional schema-versioned operator declarations for model and template digests, engine build, quantization, KV cache, MTP depth and the starting cache condition. Malformed declarations stop the probe before endpoint I/O. Report provenance is explicit.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_inference_probe.py -v` passed all 26 tests against synthetic inputs and a local mock endpoint. No target profile was selected.
+
 ## Upstream review findings to address at P1
 
 1. `DGM_outer.py` argparse choices concatenate `score_child_prop` and `best` (missing comma). The `best` selection branch sorts in ascending order and takes the first candidates. Add focused regression tests; preserve an explicitly documented upstream comparison mode.

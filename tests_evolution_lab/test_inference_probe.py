@@ -1,14 +1,29 @@
+import io
 import json
 import re
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from evolution_lab import inference_probe as p
+
+
+def profile_metadata(**changes):
+    return {
+        'schema_version': 1,
+        'model_sha256': 'a' * 64,
+        'template_sha256': 'b' * 64,
+        'engine': 'llama.cpp',
+        'engine_build': 'b1234',
+        'quantization': 'UD-Q4_K_XL',
+        'kv_cache': 'f16',
+        'mtp_depth': 0,
+    } | changes
 
 
 class MockHandler(BaseHTTPRequestHandler):
@@ -185,7 +200,80 @@ class ProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(p,'hardware',return_value={}):
             f=Path(d)/'report.json'
             self.assertEqual(p.main(['preflight','--url',self.url,'--output',str(f)]),0)
-            self.assertTrue(json.loads(f.read_text())['model_present'])
+            report = json.loads(f.read_text())
+            self.assertTrue(report['model_present'])
+            self.assertNotIn('profile_metadata', report)
+
+    def test_preflight_declared_profile(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(p, 'hardware', return_value={}):
+            report_path = Path(directory) / 'report.json'
+            profile_path = Path(directory) / 'profile.json'
+            metadata = profile_metadata()
+            profile_path.write_text(json.dumps(metadata), encoding='utf-8')
+            code = p.main(['preflight', '--url', self.url, '--output', str(report_path),
+                           '--profile-metadata', str(profile_path)])
+            self.assertEqual(code, 0)
+            report = json.loads(report_path.read_text(encoding='utf-8'))
+            self.assertEqual(report['profile_metadata'], dict(metadata, provenance='operator_declared'))
+            self.assertNotIn(str(profile_path), json.dumps(report))
+
+    def test_profile_metadata_rejects_invalid_values(self):
+        invalid = [
+            profile_metadata(schema_version=True), profile_metadata(schema_version=2),
+            profile_metadata(model_sha256='a' * 63), profile_metadata(template_sha256='g' * 64),
+            profile_metadata(engine='unknown'), profile_metadata(engine_build='engine path /tmp/build'),
+            profile_metadata(quantization='untrusted\nmultiline'), profile_metadata(kv_cache=[]),
+            profile_metadata(mtp_depth=True), profile_metadata(mtp_depth=4),
+            profile_metadata(initial_cache_state='unknown'),
+            {key: value for key, value in profile_metadata().items() if key != 'mtp_depth'},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            profile_path = Path(directory) / 'profile.json'
+            for entry in invalid:
+                with self.subTest(entry=entry):
+                    profile_path.write_text(json.dumps(entry), encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        p.load_profile_metadata(profile_path, mode='preflight')
+
+    def test_profile_metadata_rejects_invalid_json_and_duplicates(self):
+        raw_inputs = [b'{invalid', b'\xff', b' ' * (16 * 1024),
+                      b'{"schema_version": 1, "schema_version": 1}']
+        with tempfile.TemporaryDirectory() as directory:
+            profile_path = Path(directory) / 'profile.json'
+            for raw in raw_inputs:
+                with self.subTest(size=len(raw)):
+                    profile_path.write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        p.load_profile_metadata(profile_path, mode='preflight')
+
+    def test_invalid_profile_aborts_before_io_and_redacts_values(self):
+        with (tempfile.TemporaryDirectory() as directory, patch.object(p, 'Client') as client,
+              patch.object(p, 'hardware') as hardware, redirect_stderr(io.StringIO()) as stderr):
+            report_path = Path(directory) / 'report.json'
+            profile_path = Path(directory) / 'profile.json'
+            profile_path.write_text(json.dumps(profile_metadata(secret_input='secret-value')), encoding='utf-8')
+            with self.assertRaises(SystemExit) as exc:
+                p.main(['preflight', '--url', self.url, '--output', str(report_path),
+                        '--profile-metadata', str(profile_path)])
+            self.assertEqual(exc.exception.code, 2)
+            client.assert_not_called()
+            hardware.assert_not_called()
+            self.assertFalse(report_path.exists())
+            self.assertIn('profile metadata has missing or unknown fields', stderr.getvalue())
+            self.assertNotIn('secret_input', stderr.getvalue())
+            self.assertNotIn('secret-value', stderr.getvalue())
+            self.assertNotIn(str(profile_path), stderr.getvalue())
+
+    def test_bakeoff_profile_requires_initial_cache_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile_path = Path(directory) / 'profile.json'
+            profile_path.write_text(json.dumps(profile_metadata()), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'initial_cache_state'):
+                p.load_profile_metadata(profile_path, mode='bakeoff')
+            for state in ('cold', 'warm'):
+                with self.subTest(state=state):
+                    profile_path.write_text(json.dumps(profile_metadata(initial_cache_state=state)), encoding='utf-8')
+                    self.assertEqual(p.load_profile_metadata(profile_path, mode='bakeoff')['initial_cache_state'], state)
 
     def test_bakeoff_explicit_confirmation(self):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit) as ex:
@@ -198,8 +286,24 @@ class ProbeTests(unittest.TestCase):
             code=p.main(['bakeoff','--url',self.url,'--output',str(f),'--confirm-bakeoff','--concurrency','1','2','--repeats','1'])
             report=json.loads(f.read_text())
             self.assertEqual(code,0)
+            self.assertNotIn('profile_metadata', report)
             self.assertEqual(len(report['trials']),2)
             self.assertEqual(sum(t['valid'] for t in report['trials']),48)
+
+    def test_bakeoff_declared_profile(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(p, 'hardware', return_value={}):
+            report_path = Path(directory) / 'report.json'
+            profile_path = Path(directory) / 'profile.json'
+            metadata = profile_metadata(initial_cache_state='cold')
+            profile_path.write_text(json.dumps(metadata), encoding='utf-8')
+            code = p.main(['bakeoff', '--url', self.url, '--output', str(report_path), '--confirm-bakeoff',
+                           '--concurrency', '1', '--repeats', '1', '--profile-metadata', str(profile_path)])
+            self.assertEqual(code, 0)
+            report = json.loads(report_path.read_text(encoding='utf-8'))
+            self.assertEqual(report['profile_metadata'], dict(metadata, provenance='operator_declared'))
+            self.assertEqual(len(report['warmup']), 3)
+            self.assertEqual(len(report['trials']), 1)
+            self.assertEqual(report['trials'][0]['valid'], 24)
 
 
 if __name__ == '__main__':

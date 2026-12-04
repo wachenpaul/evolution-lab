@@ -22,9 +22,33 @@ python -m evolution_lab.inference_probe bakeoff --confirm-bakeoff --concurrency 
 
 The full loop and benchmark tasks are not run. Fixtures are synthetic arithmetic/coding, browser-state selection (not actual browser use), and fragmented native tool-call JSON. Sustained CSV output is a separate synthetic test. Actual prompt/completion tokens are taken from server usage; missing counts remain null. Time to first SSE output event is an approximation, not exact TTFT. Aggregate throughput divides the sum of server-reported completion tokens by a common trial wall clock, including overhead, never by summed request durations. Client output overlap alone does not establish GPU-side batching. GPU readings are point samples, not peaks or GPU-time measurements. Model quality screening is strict exact-match, not a comprehensive coding quality evaluation. HTTP socket inactivity timeout is 30 s at most, with an additional wall deadline checked between stream reads; this is not yet a guaranteed hard cancellation limit. No retries on protocol errors. The test runner doesn't archive raw model replies, prompts, keys or server error bodies. Do not publish local hardware reports without reviewing them.
 
+## Record the declared profile identity
+
+Pass `--profile-metadata results/profile.json` to attach the configuration checked by the operator. Save a UTF-8 JSON file using this schema and replace the example values with the target profile's values.
+
+```json
+{
+  "schema_version": 1,
+  "model_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "template_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "engine": "llama.cpp",
+  "engine_build": "b1234",
+  "quantization": "UD-Q4_K_XL",
+  "kv_cache": "f16",
+  "mtp_depth": 0,
+  "initial_cache_state": "cold"
+}
+```
+
+Use the checkpoint SHA-256, or hash a reproducible manifest of checkpoint shards, and record the served chat template's SHA-256. Both digests use lowercase hexadecimal. The accepted engine names are `unsloth`, `llama.cpp`, `vllm`, and `sglang`. Use a release version, build number such as `b1234`, or Git commit ID for `engine_build`. Use ASCII format identifiers for quantization and KV cache, such as `NVFP4` and `fp8_e4m3`. The probe accepts an integer MTP depth from 0 to 3.
+
+For `bakeoff`, a supplied profile must declare `initial_cache_state` as `cold` or `warm`. Preflight can omit this field. The declaration describes the cache at probe entry. Timed trials follow the three existing warm-up calls. The report labels the values `operator_declared`. Verify the served checkpoint, template and settings separately on the target host.
+
+Only the shown fields are accepted. Keep credentials, paths and other host details out of the profile file. Invalid metadata stops the probe before it contacts the endpoint. Omitting the option keeps the existing report format. Keep each profile with its corresponding local report to reproduce the comparison.
+
 ## Comparison protocol
 
-1. Test Unsloth reference with the current GGUF; record exact engine version, checkpoint hashes, template, quantization, CUDA/driver, sampling settings, KV/MTP and model loading details separately. Do not assume the API name proves them.
+1. Test the Unsloth reference with the current GGUF. Record profile identity with `--profile-metadata`. Record CUDA/driver, sampling settings and model loading details separately.
 2. Test llama.cpp CUDA with the same model/quantization before changing quantization. Compare a fitting higher-precision GGUF as a separate experiment.
 3. Evaluate vLLM/NVFP4 and SGLang only with independently verified checkpoint/engine/driver compatibility. Do not deploy unreviewed remote code or privileged containers.
 4. Keep input fixtures and limits identical for each profile. The CLI rotates concurrency order across repeats; caching and thermals may still confound results. Use cold/warm runs separately and record their configuration. Compare medians, tails, correctness, and errors. Missing usage is a blocked throughput comparison, not zero.

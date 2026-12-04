@@ -8,6 +8,7 @@ import json
 import math
 import os
 import platform
+import re
 import statistics
 import subprocess
 import time
@@ -21,6 +22,20 @@ MAX_LINE = 1024 * 1024
 DEFAULT_URL = 'http://127.0.0.1:8888/v1'
 DEFAULT_MODEL = 'unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M'
 UPSTREAM = 'a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2'
+MAX_PROFILE_BYTES = 8 * 1024
+PROFILE_ENGINES = ('unsloth', 'llama.cpp', 'vllm', 'sglang')
+PROFILE_SHA256 = re.compile(r'[a-f0-9]{64}')
+PROFILE_BUILD = re.compile(r'(?:[a-f0-9]{7,64}|b[0-9]{1,10}|v?[0-9]+(?:\.[0-9]+)+(?:[.+_-][a-zA-Z0-9]+)*)')
+PROFILE_FORMAT = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}')
+PROFILE_PATTERNS = {
+    'model_sha256': PROFILE_SHA256,
+    'template_sha256': PROFILE_SHA256,
+    'engine_build': PROFILE_BUILD,
+    'quantization': PROFILE_FORMAT,
+    'kv_cache': PROFILE_FORMAT,
+}
+PROFILE_REQUIRED_FIELDS = {'schema_version', 'engine', 'mtp_depth', *PROFILE_PATTERNS}
+PROFILE_FIELDS = PROFILE_REQUIRED_FIELDS | {'initial_cache_state'}
 
 
 class ProtocolError(Exception):
@@ -295,6 +310,47 @@ def hardware():
             'docker_client': diagnostic(['docker', '--version'])}
 
 
+def _unique_profile_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('duplicate profile metadata field')
+    return fields
+
+
+def load_profile_metadata(path: Path, *, mode: str) -> dict:
+    """Read small, allowlisted operator declarations before contacting the endpoint."""
+    try:
+        if not path.is_file():
+            raise ValueError('profile metadata requires a regular file')
+        with path.open('rb') as source:
+            raw = source.read(MAX_PROFILE_BYTES + 1)
+    except OSError:
+        raise ValueError('unable to read profile metadata') from None
+    if len(raw) > MAX_PROFILE_BYTES:
+        raise ValueError('profile metadata exceeds 8 KiB')
+    try:
+        metadata = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_profile_fields)
+    except (ValueError, RecursionError):
+        raise ValueError('profile metadata must be UTF-8 JSON with unique keys') from None
+    if not isinstance(metadata, dict) or not PROFILE_REQUIRED_FIELDS <= metadata.keys() <= PROFILE_FIELDS:
+        raise ValueError('profile metadata has missing or unknown fields')
+    if type(metadata['schema_version']) is not int or metadata['schema_version'] != 1:
+        raise ValueError('invalid profile metadata schema_version')
+    if metadata['engine'] not in PROFILE_ENGINES:
+        raise ValueError('invalid profile metadata engine')
+    for field, pattern in PROFILE_PATTERNS.items():
+        value = metadata[field]
+        if not isinstance(value, str) or len(value) > 64 or not pattern.fullmatch(value):
+            raise ValueError(f'invalid profile metadata {field}')
+    depth = metadata['mtp_depth']
+    if type(depth) is not int or not 0 <= depth <= 3:
+        raise ValueError('invalid profile metadata mtp_depth')
+    if 'initial_cache_state' in metadata or mode == 'bakeoff':
+        if metadata.get('initial_cache_state') not in ('cold', 'warm'):
+            raise ValueError('profile metadata initial_cache_state must be cold or warm')
+    return metadata
+
+
 def write_report(path, report):
     # Exclusive creation; never silently overwrite prior evidence.
     p = Path(path)
@@ -310,6 +366,7 @@ def main(argv=None):
     p.add_argument('--url', default=DEFAULT_URL)
     p.add_argument('--model', default=DEFAULT_MODEL)
     p.add_argument('--profile', default='unsloth-reference')
+    p.add_argument('--profile-metadata', type=Path, help='optional JSON file of operator-declared profile identity')
     p.add_argument('--timeout', type=float, default=60)
     p.add_argument('--concurrency', type=int, nargs='+', default=[1, 2, 4, 8])
     p.add_argument('--repeats', type=int, default=3)
@@ -334,6 +391,8 @@ def main(argv=None):
     if Path(a.output).exists():
         p.error('output already exists; choose a fresh report filename')
     try:
+        profile_metadata = (load_profile_metadata(a.profile_metadata, mode=a.mode)
+                            if a.profile_metadata is not None else None)
         client = Client(a.url, a.timeout, os.environ.get('EVOLUTION_LAB_LOCAL_API_KEY'))
     except ValueError as exc:
         p.error(str(exc))
@@ -343,6 +402,9 @@ def main(argv=None):
               'synthetic protocol/quality screening only; not closed-loop or GPU decode benchmark',
               'first SSE output event is not exact TTFT', 'client output-window overlap does not prove GPU batching; GPU time and cache metrics not established',
               'context blocks are not token counts', 'no model output or prompt archived'], 'trials': []}
+    if profile_metadata is not None:
+        report['profile_metadata'] = dict(profile_metadata, provenance='operator_declared')
+        report['limitations'].append('profile metadata records operator declarations only')
     try:
         models = client.models()
         report['model_present'] = a.model in models
