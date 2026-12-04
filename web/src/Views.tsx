@@ -59,6 +59,7 @@ function ReplayWorkspace({ api, runId, refresh, openSettings }: { api: LabApi; r
   const [selected, setSelected] = useState<number | null>(null);
   const jobs = useResource(useCallback((signal) => api.jobs(runId, signal), [api, runId, refresh]));
   const activity = useResource(useCallback((signal) => api.activity(runId, signal), [api, runId, refresh]));
+  const summary = useResource(useCallback((signal) => api.observer(runId, signal), [api, runId, refresh]));
   const workers = [...new Set([...timeline.map(worker).filter(Boolean), ...(jobs.data?.items.map(({ id }) => id) ?? [])])].sort();
   const displayedFilter = workers.includes(filter) ? filter : '';
   const events = displayedFilter ? timeline.filter((item) => worker(item) === displayedFilter) : timeline;
@@ -110,6 +111,15 @@ function ReplayWorkspace({ api, runId, refresh, openSettings }: { api: LabApi; r
           <td><code>{item.turn_id ?? '—'}</code></td><td>{formatTime(item.occurred_at)}</td>
         </tr>)}</tbody>
       </table></div> : <ResourceNotice resource={activity} empty="No archived activity" openSettings={openSettings} />}
+    </Panel>
+    <Panel title="Observer summary" subtitle="Approved training activity"
+      actions={summary.data?.source_sha256 && <Status value={summary.data.status} />}>
+      {summary.data?.source_sha256 ? <>
+        <FieldList entries={summary.data.event_counts.map(([kind, total]) => [eventLabel(kind.replaceAll('_', ' ')), count(total)])} />
+        <details className="metric-details"><summary>Source events</summary>
+          <ul>{summary.data.sources.map((item) => <li key={item.cursor}><code>#{item.cursor} {item.job_id}</code> {eventLabel(item.kind.replaceAll('_', ' '))}</li>)}</ul>
+        </details>
+      </> : <ResourceNotice resource={summary} empty="No approved training activity" openSettings={openSettings} />}
     </Panel>
   </>;
 }

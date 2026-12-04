@@ -20,6 +20,8 @@ Costs are reported from complete measured pairs. Wall time, prompt tokens, compl
 
 Each opportunity includes source event references, observed occurrence count and duration, a proposed validation and a regression risk. Workflow and script findings require observations across distinct traces. Repeated windows of the same workflow exclude overlap when totaling duration. Tool-sequence similarity motivates a targeted test. It provides no evidence of interchangeable inputs or outcomes or of time savings. The output contains no event bodies or raw script text.
 
+The local observer reads the archived projection of explicitly approved training activity. It reports bounded event counts and cites the archive publication cursor, job, turn and step for each source. A digest covers the exact source records and the response indicates when another page is available. The observer never loads blobs or runs inference. The Live Session view displays this projection when the configured archive contains approved training activity.
+
 These modules use deterministic fixtures. Integration with the durable archive, the orchestrated staged benchmark protocol, protected holdout scheduling, a human review UI and isolated evaluation of proposed capabilities remain to be verified separately.
 
 ```bash

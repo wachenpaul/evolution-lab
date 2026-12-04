@@ -21,6 +21,9 @@ test('opens the actual fixture archive and replays its run', async ({ page }) =>
   await expect(page.getByRole('list', { name: 'Run events' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Archived activity' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Job finished', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observer summary' })).toBeVisible();
+  await page.getByText('Source events', { exact: true }).click();
+  await expect(page.getByText('#1 fixture-0001', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pause replay' }).click();
   await expect(page.getByRole('button', { name: 'Follow events' })).toBeVisible();
   await page.getByRole('button', { name: 'Replay from start' }).click();

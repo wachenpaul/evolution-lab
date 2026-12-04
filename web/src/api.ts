@@ -51,6 +51,13 @@ export type Metric = {
 };
 export type AuditEvent = { seq: number; run_id: string; at: number; kind: string; payload: Record<string, unknown> };
 export type ActivityEvent = { cursor: number; occurred_at: number; kind: string; job_id: string | null; turn_id: string | null; step: number | null };
+export type ObserverSummary = {
+  status: 'unavailable' | 'incomplete' | 'complete';
+  source_sha256: string | null;
+  sources: ActivityEvent[];
+  event_counts: [string, number][];
+  next_cursor: number | null;
+};
 export type CommandAction = 'start' | 'pause' | 'drain' | 'resume' | 'stop';
 export type ControlCommand = {
   command_id: string;
@@ -164,6 +171,10 @@ export class LabApi {
 
   activity(runId: string, signal?: AbortSignal) {
     return this.read<{ items: ActivityEvent[]; next_cursor: number | null }>(`${this.runPath(runId)}/activity`, signal);
+  }
+
+  observer(runId: string, signal?: AbortSignal) {
+    return this.read<ObserverSummary>(`${this.runPath(runId)}/observer`, signal);
   }
 
   async events(runId: string, after: number, signal: AbortSignal, accept: (event: AuditEvent) => void) {

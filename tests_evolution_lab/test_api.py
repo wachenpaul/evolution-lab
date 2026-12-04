@@ -191,6 +191,14 @@ class APITests(unittest.TestCase):
         self.assertIsNone(later.json()['next_cursor'])
         for value in ('sealed', 'raw-training-observation', 'blob', 'sha256'):
             self.assertNotIn(value, later.text)
+        summary = '/api/v1/runs/run-a/observer'
+        self.assertEqual(client.get(summary, headers=AUTH).json()['status'], 'unavailable')
+        archive.approve_training('run-a', 'training-job')
+        projected = client.get(summary, headers=AUTH)
+        self.assertEqual(projected.json()['status'], 'complete')
+        self.assertEqual(projected.json()['sources'][0]['job_id'], 'training-job')
+        self.assertNotIn('sealed-job', projected.text)
+        self.assertNotIn('raw-training-observation', projected.text)
 
     def test_metric_route_returns_explicitly_unavailable_samples(self):
         self.create()

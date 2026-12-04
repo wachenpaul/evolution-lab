@@ -20,6 +20,7 @@ from .api_models import (
     SchedulerInput, Window,
 )
 from .control import ControlError, ControlLedger
+from .observer import SummaryStatus, TrainingActivitySummary, summarize_training_activity
 from .run_manifest import AdmissionBudget, MAX_SAFE_INTEGER, RunManifest
 
 if TYPE_CHECKING:
@@ -266,6 +267,16 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
                           job_id=row.job_id, turn_id=row.turn_id, generation_id=row.generation_id, step=row.step)
             for row in records[:limit]
         ], next_cursor=records[limit - 1].cursor if len(records) > limit else None)
+
+    @routes.get('/runs/{run_id}/observer')
+    def observer(run_id: str, after: EventCursor = 0, limit: PageLimit = 50) -> TrainingActivitySummary:
+        ledger.view(run_id)
+        if activity_archive is None:
+            return TrainingActivitySummary(run_id, SummaryStatus.UNAVAILABLE)
+        try:
+            return summarize_training_activity(activity_archive, run_id, after=after, limit=limit)
+        except ValueError:
+            raise HTTPException(422, 'Invalid observer cursor or run identifier') from None
 
     @routes.get('/runs/{run_id}/artifacts')
     @routes.get('/runs/{run_id}/evolution')

@@ -36,8 +36,10 @@ def main():
                        expected_revision=ready['revision'], reason='Fixture setup')
 
         frontend = Path(__file__).resolve().parents[1] / 'dist'
+        archive = ActivityArchive(activity)
+        archive.approve_training('reference-suite', 'fixture-0001')
         app = create_app(ledger, token=TOKEN, control_origin=f'http://127.0.0.1:{args.port}',
-                         web_directory=frontend, activity_archive=ActivityArchive(activity))
+                         web_directory=frontend, activity_archive=archive)
         uvicorn.run(app, host='127.0.0.1', port=args.port, access_log=False, proxy_headers=False)
 
 
