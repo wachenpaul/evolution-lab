@@ -1,0 +1,11 @@
+# Trusted local inference transport
+
+`LocalProvider.complete` accepts a typed `ChatRequest` and returns an `InferenceResult`. The caller configures a numeric HTTP loopback endpoint with an explicit port and `/v1` path. The provider sends only `/v1/chat/completions` requests to that endpoint. It uses no proxy, hostname resolution, redirects or external fallback. The local authorization token, if configured, travels only in the request header.
+
+A single monotonic deadline covers the request and all attempts. The caller can tighten it and supply a cancellation event. The transport checks both around nonblocking socket operations, including while response headers or body bytes arrive slowly. It closes the client connection on interruption. Server-side termination and token accounting after a disconnected request require independent verification on the chosen engine.
+
+The provider bounds request and SSE sizes and includes the requested completion token limit. A completed response preserves the engine's finish reason, including length and content filtering. Usage may be absent. Reported token overruns produce a distinct status and retain the reported counts for the trusted ledger. A failed, cancelled or expired request exposes no partial chat response. Retries are bounded and apply to connection establishment failures and explicit HTTP 429 responses. An ambiguous post-send failure or invalid stream ends the request.
+
+Tool declarations and calls are data. The provider rejects returned calls outside the declared function set. The caller still owns schema validation, authorization, resource reservation and any separately approved tool execution. Reasoning effort is sent only with an explicitly selected wire format for the serving profile.
+
+Run the deterministic transport tests with `python -m unittest discover -s tests_evolution_lab -p test_local_provider.py -v`. They use a synthetic loopback HTTP server. Actual engine compatibility, server-side cancellation and hardware measurements remain separate target-host checks.
