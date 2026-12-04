@@ -57,6 +57,8 @@ test('keeps the active view and keyboard focus at a narrow viewport', async ({ p
   await page.getByRole('link', { name: 'Benchmarks', exact: true }).click();
   const heading = page.getByRole('heading', { name: 'Benchmarks', exact: true });
   await expect(heading).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Benchmark factory', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /synthetic-workflow/ })).toBeVisible();
   await page.getByRole('link', { name: 'Skip to workspace' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#workspace-main')).toBeFocused();

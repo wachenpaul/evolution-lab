@@ -80,6 +80,17 @@ class CLITests(unittest.TestCase):
         self.assertEqual(archive.replay_training('reference-fixtures'), ())
         self.assertEqual(self.invoke(*args, '--confirm')[0], 2)
 
+    def test_backup_verify_and_restore_operator_entry_points(self):
+        backup = self.path.with_name('backup.db')
+        restored = self.path.with_name('restored.db')
+        code, output, _ = self.invoke('backup', '--db', str(self.path), '--output', str(backup))
+        self.assertEqual(code, 0)
+        digest = json.loads(output)['sha256']
+        self.assertEqual(self.invoke('verify-backup', str(backup), '--sha256', digest)[0], 0)
+        self.assertEqual(self.invoke('restore', str(backup), '--sha256', digest, '--output', str(restored))[0], 0)
+        self.assertEqual(ControlLedger(restored).view('fixture')['state'], 'DRAFT')
+        self.assertEqual(self.invoke('restore', str(backup), '--sha256', digest, '--output', str(restored))[0], 2)
+
 
 if __name__ == '__main__':
     unittest.main()

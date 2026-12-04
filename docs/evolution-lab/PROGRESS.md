@@ -77,16 +77,17 @@
 - The pinned synthetic reference suite covers five families, three difficulty levels and three seeds. The explicit local fixture run passed all 45 cases and recorded independently assessed outcomes, job admissions and settlements. The CLI starts only a fixed reference implementation in this mode.
 - A bounded agent session uses the loopback transport against synthetic fixture actions. A mocked native tool call goes through the broker, and the independent verifier checks the resulting state. Tests cover false claims, missing usage, excessive reported cost, cancellation, undeclared tools and duplicate calls.
 - The loopback API validates draft manifests, checks revisions and local credentials, restores command acknowledgements after a restart, and serves cursor replay, scheduler state and an optional activity archive. Store-backed metrics retain absence and source. Protected activity and raw blobs stay outside the default dashboard projection.
-- Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
-- All 255 Evolution Lab tests passed on Python 3.12.14. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All three Chromium browser tests passed.
+- Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, the benchmark factory projection, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
+- A Chromium pilot submitted real local HTML forms in the synthetic issue-triage and calendar apps. The harness independently verified both outcomes, confirmed a fresh instance was unaffected, and reset all fixtures.
+- All 269 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All four Chromium browser tests passed.
 
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
 | P0 | Software probe ready, target deferred | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
-| P1 | Fixture supervisor, sandbox policy and loopback provider verified in software | Trusted Docker lifecycle, isolated artifact capture, mutation sandbox and actual cleanup, cancellation, recovery and Qwen baseline on the target host. |
-| P2 | Synthetic suite and independent reference checks verified | Real isolated browser resets, executable coding/app fixtures and reviewed upstream adapter pilots. |
+| P1 | Fixture supervisor, bounded Docker fixture lifecycle and loopback provider verified in software | Reviewed image and live scheduler integration, isolated artifact capture, candidate runtime and actual cleanup, cancellation, recovery and Qwen baseline on the target host. |
+| P2 | Synthetic suite, local browser forms and independent reference checks verified | Sandboxed candidate browser execution, executable coding/app fixtures and reviewed upstream adapter pilots. |
 | P3 | Local control, archive, metrics, source-linked observer and browser application verified with synthetic data | Production event publishers and worker integration, hardware telemetry and target cancellation/concurrency. |
 | P4 | Paired analysis, sealed evidence, and revisioned human decisions verified in software | Orchestrated staged review for isolated candidates and independent locked evaluations. |
 | P5 | Train-only trace analysis verified in software | Archived trajectory integration and isolated evaluation of proposed capabilities. |

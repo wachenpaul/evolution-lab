@@ -42,5 +42,9 @@ or invalid actions, unavailable calendar slots and edits after local review.
 python -m unittest discover -s tests_evolution_lab -p test_benchmarks.py -v
 ```
 
-Browser automation, executable coding artifacts, external suite adapters, worker
-isolation and calibrated difficulty remain separate acceptance work.
+Sandboxed candidate browser execution, executable coding artifacts, external suite adapters,
+worker isolation and calibrated difficulty remain separate acceptance work.
+
+## Local browser surface
+
+`BrowserFixture` renders the synthetic issue-triage and calendar families as server-backed HTML forms. The browser receives the public task, allowed form controls and public state. Each fixture instance owns a fresh session. The trusted harness owns reset and independent verification. The local browser tests complete one case in each family, compare the authoritative state, and verify that another instance remains untouched and reset clears prior changes. The test server serves only disposable local fixtures. Candidate browser isolation and target browser adapters remain open.
