@@ -88,7 +88,7 @@
 | P1 | Fixture supervisor, sandbox policy and loopback provider verified in software | Trusted Docker lifecycle, isolated artifact capture, mutation sandbox and actual cleanup, cancellation, recovery and Qwen baseline on the target host. |
 | P2 | Synthetic suite and independent reference checks verified | Real isolated browser resets, executable coding/app fixtures and reviewed upstream adapter pilots. |
 | P3 | Local control, archive, metrics and browser application verified with synthetic data | Production event publishers and worker integration, source-linked observer summaries, hardware telemetry and target cancellation/concurrency. |
-| P4 | Paired analysis and release separation verified in software | Orchestrated staged review for isolated candidates and independent locked evaluations. |
+| P4 | Paired analysis, sealed evidence, and revisioned human decisions verified in software | Orchestrated staged review for isolated candidates and independent locked evaluations. |
 | P5 | Train-only trace analysis verified in software | Archived trajectory integration and isolated evaluation of proposed capabilities. |
 | P6 | Versioned deterministic L1–L3 families verified in software | Executable family pilots and broader calibrated difficulty tiers. |
 | P7 | Curriculum allocation and persistent quarantine decisions verified in software | Independent validation of real approved families and a controlled curriculum pilot. |

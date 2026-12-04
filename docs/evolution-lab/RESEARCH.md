@@ -12,6 +12,8 @@ Costs are reported from complete measured pairs. Wall time, prompt tokens, compl
 
 `review_mutation()` provides a human-facing result. A verified gain requires a compatible, disjoint locked-holdout result supporting a training-observed gain. The application must keep this review within the trusted evaluation store and has to authorize promotion separately. Learners consume `training_view()`, which returns the same train report regardless of holdout observations.
 
+`MutationReviewStore` persists the exact training report and seals an independently produced holdout report after a screened training gain. An operator can then record an approval only after a verified gain, or retain a declined decision with a reason. Revision checks and report digests protect the recorded decision. A repeated training submission returns the same receipt before and after the closed review. Training export returns only the initial report. The store records a human decision without activating a candidate or updating the training archive.
+
 ## Experience mining
 
 `mine_experience()` reads immutable, approved training traces. The trusted recorder supplies a trace SHA-256, monotone event IDs, typed tool metadata and measured durations. It identifies consecutive reads of the same versioned subject, repeated error classes, recurring successful tool sequences and equivalent Python AST fingerprints. The recorder can hash the file identity and version as the subject ID. The AST helper parses bounded source from approved training traces without executing it.
