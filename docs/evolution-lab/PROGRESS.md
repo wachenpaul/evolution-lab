@@ -55,6 +55,11 @@
 - [x] Added an in-memory reader for bounded, uncompressed USTAR exports of regular `agent/` files. It rejects links, extension metadata, unsafe paths, malformed framing and excess data before returning immutable bytes and their identity.
 - [x] `python -m unittest discover -s tests_evolution_lab -p 'test_snapshot*.py' -v` passed 17 tests. A GNU USTAR one-file round trip also passed. Trusted capture after verified worker exit remains open.
 
+## P1 baseline parent selection
+
+- [x] Added pure selection for DGM's `random`, `score_prop`, `score_child_prop`, `best` and latest (`no_darwin`) strategies. It handles an empty archive, ranks `best` by descending score and accepts only records identified as reviewed training candidates. It leaves the legacy reference entry point unchanged.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_selection.py -v` passed all nine tests. Staged evaluation and upstream baseline orchestration remain open.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
