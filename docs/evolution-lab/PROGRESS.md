@@ -80,11 +80,12 @@
 - Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, the benchmark factory projection, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
 - A Chromium pilot submitted real local HTML forms in the synthetic issue-triage and calendar apps. The harness independently verified both outcomes, confirmed a fresh instance was unaffected, and reset all fixtures.
 - The operator artifact index supports inert previews for declared reports, diffs and PNGs plus exact byte downloads and verified USTAR snapshots. Chromium verified preview and download of the generated synthetic fixture report. Archive tests cover schema migration, digest validation and exclusion of protected artifacts.
-- All 299 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests with the existing asyncio subprocess cleanup warnings. All five Chromium browser tests passed, including explicit benchmark approval. The generated API contracts matched the backend schema.
+- All 302 Evolution Lab tests passed on Python 3.12.14, including backup, digest verification and restore through the CLI. The upstream suite passed 22 tests with the existing asyncio subprocess cleanup warnings. All five Chromium browser tests passed, including explicit benchmark approval. The generated API contracts matched the backend schema.
 - The operator API can control an explicitly prepared managed reference run. Tests covered start, pause, verified resume, idempotent acknowledgement, rejection of unrelated runs and clean service shutdown. Snapshot jobs separately verify the pinned archive after cleanup and respect stop commands across processes.
 - The operator UI and API expose revisioned human decisions for independently validated benchmark drafts and mutation evidence. The capability graph is loaded by a canonical digest and registered engine profiles carry a declared status. Checked-in TypeScript contracts are generated and checked against the offline API schema.
 - The activity archive releases bounded tool metadata only for complete, explicitly approved training traces. The operator Live Session shows pattern findings with publication citations. The API tests cover incomplete traces, authorization and exclusion of raw and held-out content.
 - The executable coding pilot runs two fixed reference families in fresh subprocesses and scores stdout using independent expected results. All 18 L1–L3 cases passed and 18 altered outputs were rejected. The reference CLI takes no candidate commands or source.
+- The study archive persists matched cross-run plans and immutable paired reports. A four-mode synthetic test verified restart and reproducible export, GPU normalization only for measured arm pairs, rejection of mismatched evidence and exclusion of held-out observations.
 
 ## Phase acceptance
 
@@ -98,5 +99,5 @@
 | P5 | Approved train-only archive projection and trace analysis verified in software | Evidence from real trajectories and isolated evaluation of proposed capabilities. |
 | P6 | Versioned deterministic L1–L3 families verified in software | Executable family pilots and broader calibrated difficulty tiers. |
 | P7 | Curriculum allocation and persistent quarantine decisions verified in software | Independent validation of real approved families and a controlled curriculum pilot. |
-| P8 | Capability provenance and paired comparison design verified in software | Persisted cross-run evidence and limited authorized comparative experiments. |
+| P8 | Capability provenance and reproducible cross-run evidence verified in software | Measured observations from limited authorized comparative experiments. |
 | P9 | Local browser checks, CLI stop request and ledger backup/restore verified in software | End-to-end target soak, actual worker cleanup, Windows launch verification and release review. |

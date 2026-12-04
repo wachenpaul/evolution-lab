@@ -12,13 +12,13 @@ Anchor results report separately from fresh-case advancement. The anchor digest 
 
 `BenchmarkFactory` keeps drafts in a single trusted operator's in-memory review queue. Independent validation binds the draft specification to reference, verifier and report digests. It requires a passing reference, rejection of every included negative case and a recorded verifier review. Draft records retain failed validation attempts. A separate manual decision pins the exact validated report. An approved record becomes eligible for subsequent suite construction. Rejected drafts and duplicate family versions cannot be resubmitted as the same version.
 
-The operator boundary authenticates the author, validator and manual reviewer identities. The trusted evaluation service verifies referenced report contents. Persistent storage, audit, and live integration with the suite publisher remain separate work.
+`FactoryStore` persists the queue, independent validation and operator decisions. The trusted evaluation service verifies referenced report contents. The management API authenticates operator requests and checks the current revision and report digest when saving a decision. A future suite publisher must bind approved family versions to the selected suite.
 
 ## Capability catalog and comparison design
 
 `CapabilityGraph` indexes reviewed immutable skill, tool, knowledge and library manifests by name and version. Entries pin their bodies, tests, reviews, introduction snapshots and policy. The graph validates dependencies, rejects policy drift and cycles, and produces a reproducible fingerprint and JSON export. Discovery exposes metadata. Code activation and artifact access stay with the trusted runtime and human approval path.
 
-Usage accepts released training results linked to run, case and graph. The report counts observed invocations and case outcomes. It carries no claim about the capability's causal effect. `ExperimentMemory` preserves cited training findings, inherited capability references, and reviewed hypothesis decisions with their own provenance. `comparable_arms()` checks equal pinned run conditions across Vanilla-compatible, Experience-only, Curriculum-only and Full research designs while allowing the candidate under comparison to differ. Pilot runs, causal evaluation, persistent memory and GPU-hour-normalized reporting require further integration and validation.
+Usage accepts released training results linked to run, case and graph. The report counts observed invocations and case outcomes. It carries no claim about the capability's causal effect. `ExperimentMemory` preserves cited training findings, inherited capability references, and reviewed hypothesis decisions with their own provenance. `comparable_arms()` checks equal pinned run conditions across Vanilla-compatible, Experience-only, Curriculum-only and Full research designs while allowing the candidate under comparison to differ. `ComparisonArchive` persists matched studies and paired training reports with optional measured GPU normalization. Persistence for experiment memory and causal evaluation require further integration and validation.
 
 ## Local checks
 

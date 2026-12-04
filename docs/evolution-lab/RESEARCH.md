@@ -26,6 +26,12 @@ The local observer reads the archived projection of explicitly approved training
 
 The trusted activity recorder can attach typed metadata to tool results. The archive builds complete bounded traces only from explicitly approved training jobs. The Live Session API returns the resulting findings and publication citations, with no raw transcript in the response. The staged protocol and operator review endpoints use independent synthetic evidence in software tests. Isolated evaluation of proposed capabilities and scheduling of the protected target pilot require the approved runtime.
 
+## Cross-run comparisons
+
+`ComparisonArchive` stores a predeclared `ComparisonStudy` with a review digest, matched run manifests and paired trial keys. The study compares the vanilla-compatible arm with each selected mode. A publication requires exactly one trusted training observation per arm and trial key. It keeps excluded pairs visible and reports GPU-normalized pass counts only for contrast arms with measured GPU time for all complete pairs. These reports support human research review and do not launch experiments or grant promotion.
+
+`python -m evolution_lab export-comparison --db PATH STUDY_SHA256` verifies stored digests and exports the plan and its immutable report. The report binds the supplied observations by SHA-256. Retain the source observations in the trusted evaluation store for replay. Use synthetic data for software conformance checks.
+
 ```bash
 python -m unittest discover -s tests_evolution_lab -p test_evidence.py -v
 python -m unittest discover -s tests_evolution_lab -p test_experience.py -v

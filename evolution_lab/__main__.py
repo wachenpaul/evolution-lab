@@ -53,6 +53,9 @@ def _parser():
     commands.add_parser('check-fixtures', help='verify the fixed synthetic suite using its independent verifier')
     commands.add_parser('check-coding-fixtures', help='execute and verify the fixed coding reference suite')
     commands.add_parser('api-schema', help='print the offline management API contract as OpenAPI JSON')
+    comparison = commands.add_parser('export-comparison', help='export a published training comparison report')
+    comparison.add_argument('--db', type=Path, required=True)
+    comparison.add_argument('study_sha256')
     fixtures = commands.add_parser('run-fixtures', help='record one bounded synthetic reference run')
     fixtures.add_argument('--db', type=Path, required=True)
     fixtures.add_argument('--archive-dir', type=Path)
@@ -209,6 +212,12 @@ def main(argv=None):
             return _run_fixtures(args)
         if args.command == 'serve':
             return _serve(args)
+        if args.command == 'export-comparison':
+            from .comparison_archive import ComparisonArchive
+            if not args.db.is_file():
+                raise ValueError('Existing comparison archive required')
+            _write(ComparisonArchive(args.db).export(args.study_sha256))
+            return 0
         if args.command in ('backup', 'verify-backup', 'restore'):
             from .backup import create_backup, restore_backup, verify_backup
             if args.command == 'backup':
