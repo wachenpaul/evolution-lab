@@ -17,8 +17,13 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-MAX_BYTES = 16 * 1024 * 1024
-MAX_LINE = 1024 * 1024
+if __package__:
+    from . import provider_protocol
+else:
+    import provider_protocol
+
+MAX_BYTES = provider_protocol.MAX_STREAM_BYTES
+MAX_LINE = provider_protocol.MAX_LINE_BYTES
 DEFAULT_URL = 'http://127.0.0.1:8888/v1'
 DEFAULT_MODEL = 'unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M'
 UPSTREAM = 'a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2'
@@ -94,74 +99,41 @@ class Client:
     def complete(self, payload):
         t0 = time.monotonic()
         first = last = None
-        content, reasoning, calls = [], [], {}
-        finish, usage, reported_model, done = None, None, None, False
-        size = 0
-        with self.open('/chat/completions', payload) as response:
-            if response.headers.get_content_type() != 'text/event-stream':
-                raise ProtocolError('server did not return SSE')
-            pending = []
-            while True:
-                if time.monotonic() - t0 > self.timeout:
-                    raise TimeoutError('request deadline')
-                raw = response.readline(MAX_LINE + 1)
-                size += len(raw)
-                if len(raw) > MAX_LINE or size > MAX_BYTES:
-                    raise ProtocolError('SSE size limit exceeded')
-                if not raw:
-                    break
-                line = raw.decode('utf-8').rstrip('\r\n')
-                if line.startswith('data:'):
-                    pending.append(line[5:].lstrip(' '))
-                    continue
-                if line or not pending:
-                    continue
-                event = '\n'.join(pending)
-                pending.clear()
-                if event == '[DONE]':
-                    done = True
-                    break
-                obj = json.loads(event)
-                if obj.get('error'):
-                    raise ProtocolError('server stream error')
-                if obj.get('model'):
-                    reported_model = obj['model']
-                if obj.get('usage') is not None:
-                    usage = obj['usage']
-                choices = obj.get('choices') or []
-                if len(choices) > 1:
-                    raise ProtocolError('unexpected multiple choices')
-                for choice in choices:
-                    if choice.get('index', 0) != 0:
-                        raise ProtocolError('unexpected choice index')
-                    delta = choice.get('delta') or {}
-                    c = delta.get('content') or ''
-                    r = delta.get('reasoning_content') or delta.get('reasoning') or ''
-                    fragments = delta.get('tool_calls') or []
-                    if c or r or fragments:
+        # A well-formed response from a different model is a failed fixture.
+        # run_one compares the reported model with the requested model.
+        parser = provider_protocol.ChatStreamParser(max_stream_bytes=MAX_BYTES, max_line_bytes=MAX_LINE)
+        try:
+            with self.open('/chat/completions', payload) as response:
+                if response.headers.get_content_type() != 'text/event-stream':
+                    raise ProtocolError('server did not return SSE')
+                while not parser.done:
+                    if time.monotonic() - t0 > self.timeout:
+                        raise TimeoutError('request deadline')
+                    raw = response.readline(MAX_LINE + 1)
+                    if len(raw) > MAX_LINE:
+                        raise ProtocolError('SSE line size limit exceeded')
+                    if not raw:
+                        break
+                    if parser.feed(raw):
                         last = time.monotonic() - t0
                         if first is None:
                             first = last
-                    content.append(c)
-                    reasoning.append(r)
-                    for part in fragments:
-                        idx = part.get('index')
-                        if type(idx) is not int or not 0 <= idx < 16:
-                            raise ProtocolError('invalid tool index')
-                        call = calls.setdefault(idx, {'id': '', 'name': '', 'arguments': ''})
-                        call['id'] += part.get('id') or ''
-                        function = part.get('function') or {}
-                        call['name'] += function.get('name') or ''
-                        call['arguments'] += function.get('arguments') or ''
-                    if choice.get('finish_reason') is not None:
-                        if finish is not None and finish != choice['finish_reason']:
-                            raise ProtocolError('inconsistent finish reason')
-                        finish = choice['finish_reason']
-        if not done or finish is None or pending:
-            raise ProtocolError('incomplete SSE stream')
-        return {'content': ''.join(content), 'reasoning': ''.join(reasoning),
-                'tool_calls': [calls[i] for i in sorted(calls)], 'finish_reason': finish,
-                'usage': usage, 'reported_model': reported_model,
+            result = parser.response()
+        except provider_protocol.StreamProtocolError as exc:
+            raise ProtocolError(str(exc)) from None
+
+        usage = None
+        if result.usage is not None:
+            fields = {'prompt_tokens': result.usage.prompt_tokens,
+                      'completion_tokens': result.usage.completion_tokens,
+                      'total_tokens': result.usage.total_tokens}
+            usage = {key: value for key, value in fields.items() if value is not None}
+            if result.usage.cached_prompt_tokens is not None:
+                usage['prompt_tokens_details'] = {'cached_tokens': result.usage.cached_prompt_tokens}
+        return {'content': result.content, 'reasoning': result.reasoning,
+                'tool_calls': [{'id': call.id, 'name': call.name, 'arguments': call.arguments}
+                               for call in result.tool_calls],
+                'finish_reason': result.finish_reason.value, 'usage': usage, 'reported_model': result.model,
                 'first_output_event_s': first, 'last_output_event_s': last, 'wall_s': time.monotonic() - t0}
 
 
@@ -215,12 +187,13 @@ def check_result(response, case):
         return (response['finish_reason'] == 'stop' and not response['tool_calls']
                 and response['content'].strip() == case['expected'])
     calls = response['tool_calls']
-    if response['finish_reason'] != 'tool_calls' or len(calls) != 1:
+    if response['finish_reason'] != 'tool_calls' or len(calls) != 1 or response['content'].strip():
         return False
     try:
-        return (bool(calls[0]['id']) and calls[0]['name'] == 'record_ticket'
+        declared_name = case['tools'][0]['function']['name']
+        return (bool(calls[0]['id']) and calls[0]['name'] == declared_name
                 and json.loads(calls[0]['arguments']) == {'ticket': case['expected']})
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, IndexError, KeyError, TypeError):
         return False
 
 

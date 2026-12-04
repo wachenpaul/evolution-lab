@@ -42,6 +42,7 @@
 
 - [x] Added a bounded, typed SSE decoder for single-choice OpenAI-compatible responses. It checks response identity, terminal reason, usage and completion, and validates structured tool calls before releasing them as data. It does not authorize or execute tools.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_provider_protocol.py -v` passed all 10 decoder tests. Target Qwen4 compatibility and hard transport cancellation remain open.
+- [x] The existing bounded loopback probe uses the same decoder. Synthetic tool fixtures check the declared tool, exact arguments and absence of prose. All 31 probe tests passed with `python -m unittest discover -s tests_evolution_lab -p test_inference_probe.py -v`.
 
 ## P1 evaluation contract and P2 fixture preparation
 

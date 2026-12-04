@@ -66,13 +66,19 @@ class MockHandler(BaseHTTPRequestHandler):
                 return
             if request.get('tools'):
                 emit({'tool_calls': [{'index': 0, 'id': 'call-'+ticket, 'function': {'name':'record_', 'arguments':'{"ticket":"'}}]})
-                emit({'tool_calls': [{'index': 0, 'function': {'name':'ticket', 'arguments': ('WRONG' if self.server.mode == 'wrong_args' else ticket)+'"}'}}]})
+                tool_suffix = 'other' if self.server.mode == 'wrong_tool' else 'ticket'
+                arguments = 'WRONG' if self.server.mode == 'wrong_args' else ticket
+                if self.server.mode != 'malformed_tool_args':
+                    arguments += '"}'
+                emit({'tool_calls': [{'index': 0, 'function': {'name': tool_suffix, 'arguments': arguments}}]})
                 emit(finish='tool_calls')
             else:
                 answer = ':30' if 'sum(x*x' in request['messages'][0]['content'] else ':C'
                 emit({'content': ticket})
                 emit({'content': answer}, finish='length' if self.server.mode == 'length' else 'stop')
-            if self.server.mode != 'missing_usage':
+            if self.server.mode == 'partial_usage':
+                emit(usage={'completion_tokens': 0, 'prompt_tokens_details': {'cached_tokens': 0}})
+            elif self.server.mode != 'missing_usage':
                 emit(usage={'prompt_tokens': 100, 'completion_tokens': 20})
             if self.server.mode != 'truncated':
                 self.wfile.write(b'data: [DONE]\n\n')
@@ -136,11 +142,39 @@ class ProbeTests(unittest.TestCase):
 
     def test_wrong_arguments(self):
         self.server.mode='wrong_args'
-        self.assertFalse(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(2),512)['correct'])
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(2), 512)
+        self.assertEqual(result['status'], 'ok')
+        self.assertFalse(result['correct'])
+
+    def test_wrong_tool(self):
+        self.server.mode = 'wrong_tool'
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(2), 512)
+        self.assertEqual(result['status'], 'ok')
+        self.assertFalse(result['correct'])
+
+    def test_malformed_tool_arguments_are_a_protocol_error(self):
+        self.server.mode = 'malformed_tool_args'
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(2), 512)
+        self.assertEqual(result['status'], 'error')
+        self.assertEqual(result['error_type'], 'ProtocolError')
+
+    def test_tool_fixture_uses_its_declared_function(self):
+        case = p.fixture(2)
+        case['tools'][0]['function']['name'] = 'synthetic_ticket'
+        call = {'id': 'fixture', 'name': 'record_ticket', 'arguments': json.dumps({'ticket': case['tag']})}
+        result = {'finish_reason': 'tool_calls', 'tool_calls': [call], 'content': ''}
+        self.assertFalse(p.check_result(result, case))
+        call['name'] = 'synthetic_ticket'
+        self.assertTrue(p.check_result(result, case))
+        result['content'] = 'Ticket recorded.'
+        self.assertFalse(p.check_result(result, case))
 
     def test_wrong_model(self):
         self.server.mode='wrong_model'
-        self.assertFalse(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)['correct'])
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(0), 512)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['reported_model'], 'different')
+        self.assertFalse(result['correct'])
 
     def test_length_not_success(self):
         self.server.mode='length'
@@ -152,11 +186,14 @@ class ProbeTests(unittest.TestCase):
         self.server.mode='truncated'
         result=p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)
         self.assertEqual(result['status'],'error')
+        self.assertEqual(result['error_type'], 'ProtocolError')
         self.assertIsNone(result['completion_tokens'])
 
     def test_malformed_stream(self):
         self.server.mode='malformed'
-        self.assertEqual(p.run_one(self.client,p.DEFAULT_MODEL,p.fixture(0),512)['status'],'error')
+        result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(0), 512)
+        self.assertEqual(result['status'], 'error')
+        self.assertEqual(result['error_type'], 'ProtocolError')
 
     def test_missing_usage(self):
         self.server.mode='missing_usage'
@@ -164,6 +201,26 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(result['correct'])
         self.assertIsNone(result['completion_tokens'])
         self.assertIsNone(result['e2e_completion_tps'])
+
+    def test_partial_usage_preserves_reported_zero_and_missing_fields(self):
+        self.server.mode = 'partial_usage'
+        case = p.fixture(0)
+        complete = self.client.complete({'messages': [{'content': case['prompt']}]})
+        self.assertEqual(complete['usage'], {'completion_tokens': 0,
+                                             'prompt_tokens_details': {'cached_tokens': 0}})
+        self.assertEqual(complete['reasoning'], 'Prüfung ✓')
+        result = p.run_one(self.client, p.DEFAULT_MODEL, case, 512)
+        self.assertTrue(result['correct'])
+        self.assertIsNone(result['prompt_tokens'])
+        self.assertEqual(result['completion_tokens'], 0)
+        self.assertNotIn('reasoning', result)
+
+    def test_stream_keeps_transport_line_and_byte_limits(self):
+        for bound, limit in (('MAX_LINE', 32), ('MAX_BYTES', 300)):
+            with self.subTest(bound=bound), patch.object(p, bound, limit):
+                result = p.run_one(self.client, p.DEFAULT_MODEL, p.fixture(0), 512)
+                self.assertEqual(result['status'], 'error')
+                self.assertEqual(result['error_type'], 'ProtocolError')
 
     def test_parallel_isolation_and_aggregate(self):
         result=p.trial(self.client,p.DEFAULT_MODEL,4,0,512,0)
