@@ -9,3 +9,11 @@ The provider bounds request and SSE sizes and includes the requested completion 
 Tool declarations and calls are data. The provider rejects returned calls outside the declared function set. The caller still owns schema validation, authorization, resource reservation and any separately approved tool execution. Reasoning effort is sent only with an explicitly selected wire format for the serving profile.
 
 Run the deterministic transport tests with `python -m unittest discover -s tests_evolution_lab -p test_local_provider.py -v`. They use a synthetic loopback HTTP server. Actual engine compatibility, server-side cancellation and hardware measurements remain separate target-host checks.
+
+## Synthetic closed-loop integration
+
+`evaluate_fixture()` connects a caller-supplied trusted provider to one fresh synthetic case and its independent verifier. The model receives only the public task and the names and scalar input types of the case's allowed tools. Each turn may invoke one fixture action. Model prose never enters the verifier.
+
+The supplied budget bounds the number of turns, tool calls, output tokens per request and wall time. Reported token totals include prompt and output. Missing usage or a reported overrun ends the task without releasing a result. The estimate of remaining total tokens is based on reported usage, so the target must establish its actual server-side prompt and compute ceilings separately.
+
+The loopback integration test uses a mock SSE server. It submits a fixture action, receives the structured acknowledgement and scores the resulting state in the trusted process. Real inference and the operator-approved worker lifecycle remain part of target preparation.

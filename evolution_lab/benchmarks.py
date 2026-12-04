@@ -98,6 +98,10 @@ class FixtureSession:
     def observe(self) -> dict[str, Scalar]:
         return {action.target: self._state[action.target] for action in self._actions.values()}
 
+    def public_actions(self) -> tuple[tuple[str, type], ...]:
+        """Publish tool names and input types without private rules or solutions."""
+        return tuple((action.name, action.value_type) for action in self._actions.values())
+
     def apply(self, action: str, value: Scalar) -> None:
         rule = self._actions.get(action) if type(action) is str else None
         if rule is None:

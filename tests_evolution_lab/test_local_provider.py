@@ -7,6 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
+from evolution_lab.benchmarks import CaseRequest, Difficulty, Family, generate_case
+from evolution_lab.evaluation import Split, Verdict
+from evolution_lab.fixture_agent import AgentBudget, AgentOutcome, evaluate_fixture
 from evolution_lab.local_provider import (
     ChatMessage,
     ChatRequest,
@@ -86,6 +89,19 @@ class MockHandler(BaseHTTPRequestHandler):
                 ]}, 'finish_reason': 'tool_calls'}]}))
                 self.wfile.write(b'data: [DONE]\n\n')
                 return
+            if mode == 'fixture_agent':
+                if count == 1:
+                    task = json.loads(json.loads(body)['messages'][1]['content'])
+                    value = dict(task['inputs'])['assignee']
+                    self.wfile.write(sse({'model': MODEL, 'choices': [{'index': 0, 'delta': {'tool_calls': [
+                        {'index': 0, 'id': 'claim-fixture', 'type': 'function',
+                         'function': {'name': 'claim', 'arguments': json.dumps({'value': value})}}
+                    ]}, 'finish_reason': 'tool_calls'}]}))
+                else:
+                    self.wfile.write(answer('Fixture assigned.', finish='stop'))
+                self.wfile.write(sse({'choices': [], 'usage': {'prompt_tokens': 8, 'completion_tokens': 2}}))
+                self.wfile.write(b'data: [DONE]\n\n')
+                return
             self.wfile.write(answer('fixture answer', model='wrong-model' if mode == 'wrong_model' else MODEL))
             self.server.output_sent.set()
             if mode == 'stall_body':
@@ -129,6 +145,18 @@ class LocalProviderTests(unittest.TestCase):
 
     def provider(self, **kwargs):
         return LocalProvider(self.url, **({'timeout': .5, 'retry_delay': 0} | kwargs))
+
+    def test_synthetic_agent_loop_uses_typed_transport_and_independent_verifier(self):
+        self.server.mode = 'fixture_agent'
+        case = generate_case(CaseRequest(Family.ISSUE_TRIAGE, Difficulty.L1, 7, Split.LOCKED_HOLDOUT))
+        result = evaluate_fixture(case, self.provider(), model=MODEL, budget=AgentBudget(3, 1, 100, 32, 2))
+        self.assertEqual((result.outcome, result.evaluation.verdict), (AgentOutcome.EVALUATED, Verdict.PASS))
+        self.assertEqual(result.reported_tokens, 20)
+        requests = [item[1] for item in self.server.requests]
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[1]['messages'][-1], {'role': 'tool', 'content': '{"accepted":true}',
+                                                       'tool_call_id': 'claim-fixture'})
+        self.assertNotIn(case.trusted_case.case_id, str(requests))
 
     def test_numeric_loopback_only(self):
         for url in ('http://localhost:9000/v1', 'https://127.0.0.1:9000/v1',

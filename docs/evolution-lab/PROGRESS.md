@@ -75,9 +75,10 @@
 ## Software integration
 
 - The pinned synthetic reference suite covers five families, three difficulty levels and three seeds. The explicit local fixture run passed all 45 cases and recorded independently assessed outcomes, job admissions and settlements. The CLI starts only a fixed reference implementation in this mode.
+- A bounded agent session uses the loopback transport against synthetic fixture actions. A mocked native tool call goes through the broker, and the independent verifier checks the resulting state. Tests cover false claims, missing usage, excessive reported cost, cancellation, undeclared tools and duplicate calls.
 - The loopback API validates draft manifests, checks revisions and local credentials, restores command acknowledgements after a restart, and serves cursor replay, scheduler state and an optional activity archive. Store-backed metrics retain absence and source. Protected activity and raw blobs stay outside the default dashboard projection.
 - Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
-- The latest verification ran 242 Evolution Lab tests, all passing on Python 3.12.14. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All three Chromium browser tests passed.
+- All 248 Evolution Lab tests passed on Python 3.12.14. The upstream suite passed 22 tests and reported two existing asyncio subprocess cleanup warnings. All three Chromium browser tests passed.
 
 ## Phase acceptance
 
