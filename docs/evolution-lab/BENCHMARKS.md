@@ -1,5 +1,13 @@
 # Synthetic General Agent Suite
 
+## Executable coding references
+
+`python -m evolution_lab check-coding-fixtures` launches the repository-owned Python reference in a fresh temporary working directory and independently assesses its output. The pinned pilot covers tag normalization and invoice calculation, three seeds per family and tiers L1–L3. It tests Unicode equivalence, order preservation, line rounding, discount and shipping boundaries, and rejects one faulty response per case. The command emits only counts and a digest covering cases and reference source.
+
+The public task describes the stdin/stdout contract. The benchmark worker receives example inputs, while expected results, case provenance and verdicts stay with the trusted evaluator. The reference command accepts no arbitrary executable or source. Candidate execution requires the approved isolation path.
+
+## In-memory general agent fixtures
+
 `general-agent-v1` provides five deterministic families with three difficulty
 levels. The coding and application cases evaluate submitted data. The browser
 cases simulate local application state transitions in memory. All case actions

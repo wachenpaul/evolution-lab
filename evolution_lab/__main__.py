@@ -51,6 +51,7 @@ def _parser():
             action.add_argument('--reason', default='Local operator stop')
 
     commands.add_parser('check-fixtures', help='verify the fixed synthetic suite using its independent verifier')
+    commands.add_parser('check-coding-fixtures', help='execute and verify the fixed coding reference suite')
     commands.add_parser('api-schema', help='print the offline management API contract as OpenAPI JSON')
     fixtures = commands.add_parser('run-fixtures', help='record one bounded synthetic reference run')
     fixtures.add_argument('--db', type=Path, required=True)
@@ -194,6 +195,11 @@ def main(argv=None):
     try:
         if args.command == 'check-fixtures':
             return _check_fixtures()
+        if args.command == 'check-coding-fixtures':
+            from .coding_fixtures import check_coding_references
+            report = check_coding_references()
+            _write(report)
+            return 0 if report['valid'] == report['negative_rejected'] == report['cases'] else 3
         if args.command == 'api-schema':
             from .api import create_app
             with TemporaryDirectory() as work:
