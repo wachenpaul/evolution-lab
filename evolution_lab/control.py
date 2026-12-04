@@ -1,0 +1,372 @@
+"""Trusted control ledger (P1 increment); does NOT launch or isolate any process.
+
+Only a trusted host supervisor may call these methods or write this database.
+The caller must enforce worker limits, authenticate commands and verify worker
+shutdown/checkpoints independently. A ledger ACK is not a process-stop proof.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Callable
+
+
+class ControlError(ValueError):
+    """Rejected control operation; the transaction has not been applied."""
+
+
+TERMINAL = frozenset({'STOPPED', 'COMPLETED', 'FAILED'})
+ACTIVE = ('RUNNING', 'PAUSING', 'DRAINING', 'STOPPING')
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY, manifest TEXT NOT NULL, manifest_hash TEXT NOT NULL,
+  state TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+  token_limit INTEGER NOT NULL CHECK(token_limit > 0),
+  step_limit INTEGER NOT NULL CHECK(step_limit > 0),
+  max_jobs INTEGER NOT NULL CHECK(max_jobs > 0),
+  wall_seconds INTEGER NOT NULL CHECK(wall_seconds > 0), deadline REAL,
+  tokens_used INTEGER NOT NULL DEFAULT 0 CHECK(tokens_used >= 0),
+  steps_used INTEGER NOT NULL DEFAULT 0 CHECK(steps_used >= 0),
+  preflight_ref TEXT, checkpoint_ref TEXT
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  run_id TEXT NOT NULL REFERENCES runs(id), id TEXT NOT NULL,
+  status TEXT NOT NULL, tokens_reserved INTEGER NOT NULL,
+  steps_reserved INTEGER NOT NULL, deadline REAL NOT NULL,
+  tokens_used INTEGER, steps_used INTEGER, checkpoint_ref TEXT,
+  PRIMARY KEY(run_id, id)
+);
+CREATE TABLE IF NOT EXISTS commands (
+  run_id TEXT NOT NULL REFERENCES runs(id), id TEXT NOT NULL,
+  signature TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(run_id,id)
+);
+CREATE TABLE IF NOT EXISTS events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES runs(id),
+  at REAL NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL
+);
+"""
+
+
+def _json(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def _name(value, label):
+    if not isinstance(value, str) or not value.strip() or len(value) > 256:
+        raise ControlError(f'invalid {label}')
+    return value
+
+
+def _int(value, label, *, minimum=0, maximum=2**53-1):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ControlError(f'invalid {label}')
+    return value
+
+
+class ControlLedger:
+    """Transactional, single-database admission/accounting for a bounded run.
+
+    Clock deadlines are admission hints, not hard process timers. The real
+    supervisor must impose monotonic deadlines and independently cancel/reap
+    children. Reopening a ledger never automatically restarts a worker.
+    """
+
+    def __init__(self, path: str | Path, *, clock: Callable[[], float] = time.time,
+                 host_max_jobs: int = 8, host_token_cap: int = 2_000_000,
+                 host_step_cap: int = 10_000, host_wall_cap: int = 86_400):
+        self.path = str(path)
+        if self.path == ':memory:':
+            raise ControlError('a durable file database is required')
+        self._clock = clock
+        self.host_max_jobs = _int(host_max_jobs, 'host_max_jobs', minimum=1, maximum=64)
+        self.host_token_cap = _int(host_token_cap, 'host_token_cap', minimum=1)
+        self.host_step_cap = _int(host_step_cap, 'host_step_cap', minimum=1)
+        self.host_wall_cap = _int(host_wall_cap, 'host_wall_cap', minimum=1)
+        with self._tx() as db:
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (0, 1):
+                raise ControlError('unsupported control database schema')
+            # Execute individually: executescript would implicitly commit.
+            for statement in SCHEMA.split(';'):
+                if statement.strip():
+                    db.execute(statement)
+            db.execute('PRAGMA user_version=1')
+
+    def clock(self):
+        value = self._clock()
+        if type(value) not in (int,float) or not math.isfinite(value) or value < 0:
+            raise ControlError('invalid host clock')
+        return value
+
+    @contextmanager
+    def _tx(self):
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute('PRAGMA foreign_keys=ON')
+            db.execute('BEGIN IMMEDIATE')
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def _run(self, db, run_id):
+        row = db.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
+        if row is None:
+            raise ControlError('unknown run')
+        return row
+
+    def _held(self, db, run_id):
+        return db.execute("""SELECT COUNT(*) AS n,
+            COALESCE(SUM(tokens_reserved),0) AS tokens,
+            COALESCE(SUM(steps_reserved),0) AS steps FROM jobs
+            WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN')""", (run_id,)).fetchone()
+
+    def _event(self, db, run_id, kind, payload):
+        db.execute('INSERT INTO events(run_id,at,kind,payload) VALUES(?,?,?,?)',
+                   (run_id, self.clock(), kind, _json(payload)))
+
+    def _state(self, db, run_id, state, *, checkpoint=None):
+        db.execute('UPDATE runs SET state=?,revision=revision+1,checkpoint_ref=? WHERE id=?',
+                   (state, checkpoint, run_id))
+
+    def _within_host(self, row):
+        return (row['token_limit'] <= self.host_token_cap
+                and row['step_limit'] <= self.host_step_cap
+                and row['max_jobs'] <= self.host_max_jobs
+                and row['wall_seconds'] <= self.host_wall_cap)
+
+    def _view(self, db, run_id):
+        row = dict(self._run(db, run_id))
+        held = self._held(db, run_id)
+        row.update(active_or_unknown_jobs=held['n'], tokens_reserved=held['tokens'],
+                   steps_reserved=held['steps'])
+        row['manifest'] = json.loads(row['manifest'])
+        row['schema_version'] = 1
+        row['expired_active_jobs'] = [r[0] for r in db.execute(
+            "SELECT id FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? ORDER BY id",
+            (run_id,self.clock()))]
+        row['admission_open'] = (row['state'] == 'RUNNING'
+                                 and self._within_host(row)
+                                 and not row['expired_active_jobs']
+                                 and self.clock() < row['deadline']
+                                 and held['n'] < min(row['max_jobs'], self.host_max_jobs)
+                                 and row['tokens_used'] + held['tokens'] < min(row['token_limit'], self.host_token_cap)
+                                 and row['steps_used'] + held['steps'] < min(row['step_limit'], self.host_step_cap))
+        return row
+
+    def create(self, run_id, *, manifest, token_limit, step_limit, max_jobs, wall_seconds):
+        _name(run_id, 'run_id')
+        if not isinstance(manifest, dict) or not manifest:
+            raise ControlError('nonempty manifest required')
+        # Only trusted metadata (no credentials or private traces) belongs here.
+        try:
+            serialized = _json(manifest)
+        except (ValueError, TypeError) as exc:
+            raise ControlError('invalid manifest') from exc
+        if len(serialized.encode()) > 65536:
+            raise ControlError('manifest too large')
+        token_limit = _int(token_limit, 'token_limit', minimum=1, maximum=self.host_token_cap)
+        step_limit = _int(step_limit, 'step_limit', minimum=1, maximum=self.host_step_cap)
+        max_jobs = _int(max_jobs, 'max_jobs', minimum=1, maximum=self.host_max_jobs)
+        wall_seconds = _int(wall_seconds, 'wall_seconds', minimum=1, maximum=self.host_wall_cap)
+        digest = hashlib.sha256(serialized.encode()).hexdigest()
+        with self._tx() as db:
+            if db.execute('SELECT 1 FROM runs WHERE id=?', (run_id,)).fetchone():
+                raise ControlError('duplicate run')
+            db.execute('''INSERT INTO runs(id,manifest,manifest_hash,state,token_limit,step_limit,max_jobs,wall_seconds)
+                          VALUES(?,?,?,'DRAFT',?,?,?,?)''',
+                       (run_id, serialized, digest, token_limit, step_limit, max_jobs, wall_seconds))
+            self._event(db, run_id, 'run.created', {'manifest_hash': digest})
+            return self._view(db, run_id)
+
+    def view(self, run_id):
+        with self._tx() as db:
+            return self._view(db, run_id)
+
+    def preflight(self, run_id, *, expected_revision, report_ref, passed):
+        """Record a trusted external preflight verdict; does not perform it."""
+        _name(report_ref, 'report_ref')
+        _int(expected_revision, 'expected_revision')
+        if type(passed) is not bool:
+            raise ControlError('passed must be boolean')
+        with self._tx() as db:
+            row = self._run(db, run_id)
+            if row['revision'] != expected_revision or row['state'] not in ('DRAFT','PREFLIGHT','READY'):
+                raise ControlError('stale revision or invalid preflight state')
+            self._state(db, run_id, 'READY' if passed else 'PREFLIGHT')
+            db.execute('UPDATE runs SET preflight_ref=? WHERE id=?', (report_ref, run_id))
+            self._event(db, run_id, 'preflight.recorded', {'report_ref':report_ref,'passed':passed})
+            return self._view(db, run_id)
+
+    def command(self, run_id, *, command_id, actor, action, expected_revision,
+                reason, checkpoint_verified=False, confirmed=False):
+        """Apply an already-authorized command; duplicate IDs replay original ACK.
+
+        ``checkpoint_verified`` must be supplied by the trusted supervisor, never
+        directly by a browser/client or mutable worker.
+        """
+        for value, label in ((command_id,'command_id'),(actor,'actor'),(reason,'reason')):
+            _name(value,label)
+        _int(expected_revision, 'expected_revision')
+        if type(checkpoint_verified) is not bool or type(confirmed) is not bool:
+            raise ControlError('invalid confirmation')
+        if action not in ('start','pause','drain','resume','stop','complete'):
+            raise ControlError('unknown action')
+        signature = _json([actor,action,expected_revision,reason,checkpoint_verified,confirmed])
+        with self._tx() as db:
+            row = self._run(db, run_id)
+            prior = db.execute('SELECT * FROM commands WHERE run_id=? AND id=?',(run_id,command_id)).fetchone()
+            if prior:
+                if prior['signature'] != signature:
+                    raise ControlError('command ID conflict')
+                return json.loads(prior['result'])
+            if row['revision'] != expected_revision:
+                raise ControlError('stale revision')
+            state = row['state']
+            held = self._held(db, run_id)
+            checkpoint = None
+            if action == 'start' and state == 'READY' and row['preflight_ref']:
+                if db.execute("SELECT 1 FROM runs WHERE id<>? AND state IN ('RUNNING','PAUSING','DRAINING','PAUSED','STOPPING','RECOVERY_REQUIRED') LIMIT 1",(run_id,)).fetchone():
+                    raise ControlError('another run holds the host admission lease')
+                if not self._within_host(row):
+                    raise ControlError('manifest exceeds current host limits')
+                db.execute('UPDATE runs SET deadline=? WHERE id=?',(self.clock()+row['wall_seconds'],run_id))
+                target = 'RUNNING'
+            elif action == 'pause' and state == 'RUNNING':
+                target = 'PAUSING'
+            elif action == 'drain' and state == 'RUNNING':
+                target = 'DRAINING'
+            elif action == 'resume' and state == 'PAUSED' and checkpoint_verified and row['checkpoint_ref'] and not held['n']:
+                if (not self._within_host(row) or self.clock() >= row['deadline'] or row['tokens_used'] >= min(row['token_limit'],self.host_token_cap)
+                    or row['steps_used'] >= min(row['step_limit'],self.host_step_cap)):
+                    raise ControlError('no remaining budget')
+                target = 'RUNNING'
+            elif action == 'stop' and confirmed and state in (*ACTIVE,'PAUSED','RECOVERY_REQUIRED'):
+                target = 'STOPPING'
+            elif action == 'complete' and confirmed and state == 'RUNNING' and not held['n']:
+                target = 'COMPLETED'
+            else:
+                raise ControlError('invalid transition or missing confirmation')
+            self._state(db,run_id,target,checkpoint=checkpoint)
+            ack = self._view(db,run_id)
+            db.execute('INSERT INTO commands VALUES(?,?,?,?)',(run_id,command_id,signature,_json(ack)))
+            self._event(db,run_id,'command.applied',{'id':command_id,'actor':actor,'action':action,'reason':reason,'revision':ack['revision'],'state':target})
+            return ack
+
+    def reserve(self, run_id, job_id, *, tokens, steps, wall_seconds):
+        """Atomic admission: reserves the maximum job cost before any work."""
+        _name(job_id,'job_id')
+        tokens = _int(tokens,'tokens',minimum=1)
+        steps = _int(steps,'steps',minimum=1)
+        wall_seconds = _int(wall_seconds,'wall_seconds',minimum=1)
+        with self._tx() as db:
+            row = self._run(db,run_id)
+            held = self._held(db,run_id)
+            deadline = self.clock()+wall_seconds
+            if row['state'] != 'RUNNING' or not self._within_host(row) or deadline > row['deadline']:
+                raise ControlError('admission closed or wall deadline exceeds run')
+            if db.execute("SELECT 1 FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? LIMIT 1",(run_id,self.clock())).fetchone():
+                raise ControlError('expired worker requires reconciliation')
+            if held['n'] >= min(row['max_jobs'],self.host_max_jobs):
+                raise ControlError('job capacity exhausted')
+            if row['tokens_used']+held['tokens']+tokens > min(row['token_limit'],self.host_token_cap):
+                raise ControlError('token budget exhausted')
+            if row['steps_used']+held['steps']+steps > min(row['step_limit'],self.host_step_cap):
+                raise ControlError('step budget exhausted')
+            if db.execute('SELECT 1 FROM jobs WHERE run_id=? AND id=?',(run_id,job_id)).fetchone():
+                raise ControlError('job ID already used; no implicit retry')
+            db.execute("INSERT INTO jobs(run_id,id,status,tokens_reserved,steps_reserved,deadline) VALUES(?,?,'ACTIVE',?,?,?)",
+                       (run_id,job_id,tokens,steps,deadline))
+            db.execute('UPDATE runs SET revision=revision+1 WHERE id=?',(run_id,))
+            self._event(db,run_id,'job.reserved',{'job_id':job_id,'tokens':tokens,'steps':steps,'deadline':deadline})
+            return self._view(db,run_id)
+
+    def settle(self, run_id, job_id, *, outcome, tokens=None, steps=None,
+               cleanup_verified=False, checkpoint_ref=None):
+        """Record only independently verified worker exit. Unknown usage charges full reservation.
+
+        Overruns are recorded in full and force recovery; never hide an actual
+        budget violation by clipping usage. No automatic retry or promotion.
+        """
+        if cleanup_verified is not True:
+            raise ControlError('worker cleanup must be independently verified')
+        if outcome not in ('COMPLETED','FAILED','CANCELLED','CHECKPOINTED'):
+            raise ControlError('invalid job outcome')
+        if outcome == 'CHECKPOINTED':
+            _name(checkpoint_ref,'checkpoint_ref')
+        elif checkpoint_ref is not None:
+            raise ControlError('checkpoint ref only for checkpointed job')
+        with self._tx() as db:
+            row = self._run(db,run_id)
+            job = db.execute('SELECT * FROM jobs WHERE run_id=? AND id=?',(run_id,job_id)).fetchone()
+            if job is None or job['status'] not in ('ACTIVE','UNKNOWN'):
+                raise ControlError('unknown or already settled job')
+            if job['status'] == 'UNKNOWN' and (outcome != 'CANCELLED' or tokens is not None or steps is not None):
+                raise ControlError('uncertain jobs require conservative cancelled settlement')
+            used_t = job['tokens_reserved'] if tokens is None else _int(tokens,'tokens')
+            used_s = job['steps_reserved'] if steps is None else _int(steps,'steps')
+            overrun = used_t > job['tokens_reserved'] or used_s > job['steps_reserved']
+            db.execute('UPDATE jobs SET status=?,tokens_used=?,steps_used=?,checkpoint_ref=? WHERE run_id=? AND id=?',
+                       (outcome,used_t,used_s,checkpoint_ref,run_id,job_id))
+            db.execute('UPDATE runs SET tokens_used=tokens_used+?,steps_used=steps_used+?,revision=revision+1 WHERE id=?',
+                       (used_t,used_s,run_id))
+            self._event(db,run_id,'job.settled',{'job_id':job_id,'outcome':outcome,'tokens':used_t,'steps':used_s,
+                                                'unknown_tokens':tokens is None,'unknown_steps':steps is None,'overrun':overrun})
+            if overrun:
+                self._state(db,run_id,'RECOVERY_REQUIRED')
+                self._event(db,run_id,'budget.violation',{'job_id':job_id})
+            return self._view(db,run_id)
+
+    def acknowledge_idle(self, run_id, *, expected_revision, supervisor_verified, checkpoint_ref=None):
+        """Confirm no active processes and, for pause/drain, a durable checkpoint."""
+        if supervisor_verified is not True:
+            raise ControlError('independent idle verification required')
+        _int(expected_revision,'expected_revision')
+        with self._tx() as db:
+            row = self._run(db,run_id)
+            if row['revision'] != expected_revision or self._held(db,run_id)['n']:
+                raise ControlError('stale revision or unsettled jobs')
+            if row['state'] in ('PAUSING','DRAINING'):
+                _name(checkpoint_ref,'checkpoint_ref')
+                target = 'PAUSED'
+            elif row['state'] == 'STOPPING' and checkpoint_ref is None:
+                target = 'STOPPED'
+            else:
+                raise ControlError('invalid idle acknowledgement')
+            self._state(db,run_id,target,checkpoint=checkpoint_ref)
+            self._event(db,run_id,'supervisor.idle_verified',{'state':target,'checkpoint_ref':checkpoint_ref})
+            return self._view(db,run_id)
+
+    def recover_after_crash(self, run_id):
+        """Explicit host startup reconciliation; never restarts jobs automatically."""
+        with self._tx() as db:
+            row = self._run(db,run_id)
+            if row['state'] not in (*ACTIVE,'RECOVERY_REQUIRED'):
+                raise ControlError('run does not require active-worker recovery')
+            db.execute("UPDATE jobs SET status='UNKNOWN' WHERE run_id=? AND status='ACTIVE'",(run_id,))
+            self._state(db,run_id,'RECOVERY_REQUIRED')
+            self._event(db,run_id,'recovery.required',{})
+            return self._view(db,run_id)
+
+    def jobs(self, run_id):
+        with self._tx() as db:
+            self._run(db,run_id)
+            return [dict(row) for row in db.execute('SELECT * FROM jobs WHERE run_id=? ORDER BY id',(run_id,))]
+
+    def events(self, run_id, *, after=0, limit=100):
+        _int(after,'after')
+        _int(limit,'limit',minimum=1,maximum=1000)
+        with self._tx() as db:
+            self._run(db,run_id)
+            rows = db.execute('SELECT * FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT ?',
+                              (run_id,after,limit)).fetchall()
+            return [dict(row,payload=json.loads(row['payload'])) for row in rows]

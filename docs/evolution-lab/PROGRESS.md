@@ -1,15 +1,15 @@
-# Progress — initial P0 increment
+# Evolution Lab implementation progress
+
+## P0 foundation
 
 - [x] Verified fork and upstream match at `a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2` through GitHub metadata/commit reads.
 - [x] Inspected upstream README, DGM_outer.py, self_improve_step.py, llm.py, coding_agent.py and utils/docker_utils.py.
 - [x] Reviewed existing local configuration and full private Masterplan v2.0.
 - [x] Added standalone read-only preflight and bounded synthetic endpoint bake-off; no agent execution.
 - [x] 20 tests passed on Python 3.13.5, including actual HTTP/SSE mock-server requests and four simultaneous client requests.
-- [x] Fork is now listed among selected installation repositories.
-- [ ] BLOCKED: both branch creation and file creation continue to return HTTP 403 (integration resource inaccessible). No commits/branches created remotely. The owner can apply the reviewed P0 patch manually.
-- [ ] BLOCKED: no access to target Qwen server, RTX 5090 or Docker in development container. Hardware preflight returned code 2; no hardware throughput measurements.
+- [x] The development branch contains P0 commit `fd50244a704acc48ff406902351ed42ba02c25ec`. Its pinned upstream commit is an ancestor and matches `origin/main` at the time of this check.
+- [ ] BLOCKED on target host access. Qwen server, RTX 5090, Windows/WSL2 and container isolation checks remain pending. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [ ] P0 remaining: exact model/engine revisions, real hardware matrix and profile selection; full-loop pilot depends on P1 and P2.
-- [ ] P1–P9 not implemented by this increment. No claim of production safety or completed release.
 
 ## Upstream review findings to address at P1
 
@@ -18,3 +18,20 @@
 3. `llm.py` has no Qwen4 adapter; `self_improve_step.py` uses a fixed o1 diagnosis model and `coding_agent.py` uses Claude. A local provider needs separate integration and verified chat/tool contracts; do not silently fall back to paid cloud inference.
 4. `utils/docker_utils.py` calls `client.containers.run(image=..., name=..., detach=True)` without explicit network isolation, read-only filesystem, unprivileged user or resource controls in that call. Docker's defaults alone do not satisfy the trusted-boundary acceptance criteria. Review all container build/run paths before enabling model-generated code; no use of upstream runner as a production sandbox by default.
 5. Preserve old population separately and do not import historical CAD sessions. Original v3 demo includes historical data; retain it privately and rebuild production UI with synthetic placeholders and then actual authorized API data.
+
+## P1 increment A
+
+- [x] Verified P0 commit `fd50244a704acc48ff406902351ed42ba02c25ec` on the owner's development branch, with all seven expected files.
+- [x] Implemented transactional control ledger: state transitions, revisioned/idempotent accepted commands, audit cursor, bounded parallel admissions, conservative accounting and explicit crash reconciliation. No worker execution or cancellation is implemented here.
+- [x] Implemented canonical identity over bounded, already-exported agent file bytes; rejects nonportable paths and collisions, does not read or execute files.
+- [x] 52 tests passed with Python 3.12.14 using `python -m unittest discover -s tests_evolution_lab -v` (20 P0, 25 control, 7 snapshot). Eight simultaneous admission attempts admitted three reservations with a budget of 100 and request cost 30. Other fixtures cover tighter host limits, expired jobs, crash reconciliation, pause/drain/stop and snapshot no-op checks.
+- [x] `python -m pytest -q tests` passed all 22 upstream unit tests in an isolated environment with pytest 9.2.0. The legacy Bash test suite emits a subprocess teardown warning when the asyncio event loop closes. This suite does not validate isolation or process cleanup.
+- [ ] P1 remains partial: no actual Qwen/Docker worker, hard process stop, isolated filesystem exporter, protected evaluator, complete recovery flow or upstream integration. No production safety claim. See CONTROL.md.
+
+## Phase acceptance
+
+| Phase | Status | Open acceptance evidence |
+|---|---|---|
+| P0 | Target verification blocked | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline, measured hardware performance. |
+| P1 | Software in progress | Trusted provider and worker integration, isolated export and verifier execution, hard runtime controls, recovery and a reproducible local baseline. |
+| P2–P9 | Open | Benchmark pilots, production control and telemetry, evidence, experience, curriculum, comparative research and release gates documented in the roadmap. |
