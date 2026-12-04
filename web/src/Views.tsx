@@ -3,8 +3,9 @@ import { useCallback, useState, type FormEvent } from 'react';
 import { type AuditEvent, type Health, type LabApi, type RecordSummary, type RunControl } from './api';
 import { eventLabel, JobTable, TelemetryPanel } from './Control';
 import { ArtifactsPanel } from './Artifacts';
+import { ResearchReview } from './ResearchReview';
 import { useResource, useRunEvents, type Resource } from './resources';
-import { count, Empty, FieldList, formatTime, MetricStrip, PageHeading, Panel, ResourceNotice, RunFacts, Status } from './ui';
+import { count, Empty, FieldList, formatTime, MetricStrip, PageHeading, Panel, ResourceNotice, RunFacts, Status, title } from './ui';
 
 export function Overview({ api, run, runs, refresh, health, onSelectRun, openControl, openSettings, loadMore, hasMore, loadingMore }: {
   api: LabApi; run: RunControl | null; runs: Resource<RunControl[]>; refresh: number; health: Health | null;
@@ -58,9 +59,10 @@ function ReplayWorkspace({ api, runId, refresh, openSettings }: { api: LabApi; r
   const { timeline, status, paused, togglePause, replayFromStart } = useRunEvents(api, runId);
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
-  const jobs = useResource(useCallback((signal) => api.jobs(runId, signal), [api, runId, refresh]));
-  const activity = useResource(useCallback((signal) => api.activity(runId, signal), [api, runId, refresh]));
-  const summary = useResource(useCallback((signal) => api.observer(runId, signal), [api, runId, refresh]));
+  const jobs = useResource(useCallback((signal: AbortSignal) => api.jobs(runId, signal), [api, runId, refresh]));
+  const activity = useResource(useCallback((signal: AbortSignal) => api.activity(runId, signal), [api, runId, refresh]));
+  const summary = useResource(useCallback((signal: AbortSignal) => api.observer(runId, signal), [api, runId, refresh]));
+  const experience = useResource(useCallback((signal: AbortSignal) => api.experience(runId, signal), [api, runId, refresh]));
   const workers = [...new Set([...timeline.map(worker).filter(Boolean), ...(jobs.data?.items.map(({ id }) => id) ?? [])])].sort();
   const displayedFilter = workers.includes(filter) ? filter : '';
   const events = displayedFilter ? timeline.filter((item) => worker(item) === displayedFilter) : timeline;
@@ -116,11 +118,25 @@ function ReplayWorkspace({ api, runId, refresh, openSettings }: { api: LabApi; r
     <Panel title="Observer summary" subtitle="Approved training activity"
       actions={summary.data?.source_sha256 && <Status value={summary.data.status} />}>
       {summary.data?.source_sha256 ? <>
-        <FieldList entries={summary.data.event_counts.map(([kind, total]) => [eventLabel(kind.replaceAll('_', ' ')), count(total)])} />
+        <FieldList entries={(summary.data.event_counts ?? []).map(([kind, total]) => [eventLabel(kind.replaceAll('_', ' ')), count(total)])} />
         <details className="metric-details"><summary>Source events</summary>
-          <ul>{summary.data.sources.map((item) => <li key={item.cursor}><code>#{item.cursor} {item.job_id}</code> {eventLabel(item.kind.replaceAll('_', ' '))}</li>)}</ul>
+          <ul>{summary.data.sources?.map((item) => <li key={item.cursor}><code>#{item.cursor} {item.job_id}</code> {eventLabel(item.kind.replaceAll('_', ' '))}</li>)}</ul>
         </details>
       </> : <ResourceNotice resource={summary} empty="No approved training activity" openSettings={openSettings} />}
+    </Panel>
+    <Panel title="Training opportunities" subtitle="Patterns in approved training tool activity">
+      {experience.data?.items.length ? <div className="table-scroll"><table>
+        <thead><tr><th>Pattern</th><th>Occurrences</th><th>Observed time</th><th>Validation and risk</th><th>Evidence</th></tr></thead>
+        <tbody>{experience.data.items.map((item) => <tr key={JSON.stringify([item.kind, item.tools, item.error, item.sources])}>
+          <td>{title(item.kind.replaceAll('_', ' '))}</td><td>{count(item.occurrences)}</td>
+          <td>{count(item.observed_seconds)} s</td><td>{item.validation}<br />{item.regression_risk}</td>
+          <td><details><summary>Evidence citations</summary><ul>
+            {item.sources.map((source) => <li key={`${source.trace_sha256}:${source.events.join(',')}`}>
+              <code className="digest">{source.trace_sha256}</code> · {source.events.map((event) => `#${event}`).join(', ')}
+            </li>)}
+          </ul></details></td>
+        </tr>)}</tbody>
+      </table></div> : <ResourceNotice resource={experience} empty="No training opportunities recorded" openSettings={openSettings} />}
     </Panel>
   </>;
 }
@@ -147,10 +163,12 @@ const collections = {
 
 export type RecordViewName = Exclude<keyof typeof collections, 'profiles' | 'factory'>;
 
-function RecordTable({ records }: { records: RecordSummary[] }) {
-  return <div className="table-scroll"><table><thead><tr><th>Record</th><th>Kind</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+function RecordTable({ records, review }: { records: RecordSummary[]; review?: (id: string) => void }) {
+  return <div className="table-scroll"><table><thead><tr><th>Record</th><th>Kind</th><th>Status</th><th>Detail</th>
+    {review && <th><span className="sr-only">Review</span></th>}</tr></thead><tbody>
     {records.map((item) => <tr key={item.id}><td><strong>{item.label}</strong><br /><code className="muted">{item.id}</code></td>
-      <td>{item.kind}</td><td><Status value={item.status} /></td><td className="wrapping-cell">{item.detail || '—'}</td></tr>)}
+      <td>{item.kind}</td><td><Status value={item.status} /></td><td className="wrapping-cell">{item.detail || '—'}</td>
+      {review && <td><button className="subtle" aria-label={`Review ${item.label}`} onClick={() => review(item.id)}>Review</button></td>}</tr>)}
   </tbody></table></div>;
 }
 
@@ -158,16 +176,22 @@ function RecordPanel({ api, name, runId, refresh, openSettings }: {
   api: LabApi; name: keyof typeof collections; runId?: string; refresh: number; openSettings: () => void;
 }) {
   const config = collections[name];
-  const load = useCallback((signal: AbortSignal) => api.records(name, signal, runId), [api, name, runId, refresh]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const load = useCallback((signal: AbortSignal) => api.records(name, signal, runId), [api, name, runId, refresh, revision]);
   const available = config.scope === 'global' || Boolean(runId);
   const records = useResource(available ? load : null);
-  return <Panel title={config.panel}>
+  return <><Panel title={config.panel}>
     {records.data?.items.length ? <>
-      <RecordTable records={records.data.items} />
+      <RecordTable records={records.data.items} review={name === 'factory' || name === 'evolution' ? setSelected : undefined} />
       {records.data.next_cursor && <p className="caption">Showing the first page of available records.</p>}
     </> : <ResourceNotice resource={records} empty={available ? config.empty : 'No run selected'}
       text={available ? 'Published records will appear here.' : 'Choose a saved run to inspect its records.'} openSettings={openSettings} />}
-  </Panel>;
+  </Panel>
+    {selected && (name === 'factory' || name === 'evolution') && <ResearchReview key={selected} api={api} id={selected}
+      kind={name === 'factory' ? 'factory' : 'mutation'} runId={runId} openSettings={openSettings}
+      onChange={() => setRevision((value) => value + 1)} />}
+  </>;
 }
 
 export function RecordsView({ api, name, run, refresh, openSettings }: {
@@ -177,7 +201,8 @@ export function RecordsView({ api, name, run, refresh, openSettings }: {
   return <>
     <PageHeading section={config.section} title={config.title} description={config.description} />
     {name === 'artifacts' ? <ArtifactsPanel key={run?.id} api={api} runId={run?.id} refresh={refresh} openSettings={openSettings} /> :
-      <RecordPanel api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined} refresh={refresh} openSettings={openSettings} />}
+      <RecordPanel key={`${name}:${run?.id ?? ''}`} api={api} name={name} runId={config.scope === 'run' ? run?.id : undefined}
+        refresh={refresh} openSettings={openSettings} />}
     {name === 'benchmarks' && <RecordPanel api={api} name="factory" refresh={refresh} openSettings={openSettings} />}
     {name === 'evolution' && run && <Panel title="Selected run" actions={<Waypoints size={17} className="muted" />}><RunFacts run={run} /></Panel>}
   </>;

@@ -1,81 +1,22 @@
-export type RunState = 'DRAFT' | 'PREFLIGHT' | 'READY' | 'RUNNING' | 'PAUSING' | 'DRAINING' |
-  'PAUSED' | 'STOPPING' | 'STOPPED' | 'COMPLETED' | 'FAILED' | 'RECOVERY_REQUIRED';
+import type { components } from './api.generated';
 
-export type RunControl = {
-  id: string;
-  mode?: 'synthetic-fixtures' | null;
-  state: RunState;
-  revision: number;
-  manifest_hash: string;
-  deadline: number | null;
-  token_limit: number;
-  step_limit: number;
-  max_jobs: number;
-  scheduler_slots?: number | null;
-  wall_seconds: number;
-  tokens_used: number;
-  steps_used: number;
-  tokens_reserved: number;
-  steps_reserved: number;
-  active_or_unknown_jobs: number;
-  admission_open: boolean;
-  expired_active_jobs: string[];
-  clock_reliable: boolean;
-};
+type Schema = components['schemas'];
 
-export type Job = {
-  id: string;
-  status: string;
-  deadline: number | null;
-  tokens_reserved: number;
-  steps_reserved: number;
-  tokens_used: number | null;
-  steps_used: number | null;
-};
-
-export type RecordSummary = { id: string; label: string; kind: string; status: string; detail?: string };
-export type Artifact = {
-  id: number;
-  name: string;
-  kind: 'text' | 'diff' | 'png' | 'snapshot';
-  size: number;
-  sha256: string;
-  occurred_at: number;
-  job_id: string | null;
-  snapshot_sha256: string | null;
-};
-export type Collection<T> = { items: T[]; next_cursor?: string | null };
-export type Health = { schema_version: 1; status: 'ok'; runtime_enabled: boolean };
-export type MetricWindow = '5m' | '15m' | '1h' | 'run';
-export type Metric = {
-  ts: number;
-  run_id: string;
-  scope: string;
-  worker_id: string | null;
-  metric: string;
-  value: number | null;
-  unit: string;
-  source: string;
-  window: string;
-  quality: 'observed' | 'estimated' | 'stale' | 'unavailable';
-};
-export type AuditEvent = { seq: number; run_id: string; at: number; kind: string; payload: Record<string, unknown> };
-export type ActivityEvent = { cursor: number; occurred_at: number; kind: string; job_id: string | null; turn_id: string | null; step: number | null };
-export type ObserverSummary = {
-  status: 'unavailable' | 'incomplete' | 'complete';
-  source_sha256: string | null;
-  sources: ActivityEvent[];
-  event_counts: [string, number][];
-  next_cursor: number | null;
-};
-export type CommandAction = 'start' | 'pause' | 'drain' | 'resume' | 'stop';
-export type ControlCommand = {
-  command_id: string;
-  action: CommandAction;
-  expected_revision: number;
-  reason: string;
-  confirmed?: boolean;
-};
+export type RunControl = Schema['RunControl'];
+export type RunState = RunControl['state'];
+export type Job = Schema['Job'];
+export type RecordSummary = Schema['Record'];
+export type Artifact = Schema['ArtifactRecord'];
+export type Collection<T> = { items: T[]; next_cursor: Schema['Page_RunControl_']['next_cursor'] };
+export type Health = Schema['Health'];
+export type Metric = Schema['Metric'];
+export type MetricWindow = Metric['window'];
+export type AuditEvent = Schema['AuditEvent'];
+export type ObserverSummary = Schema['TrainingActivitySummary'];
+export type FactoryReview = Schema['FactoryReviewDetail'];
+export type MutationReview = Schema['MutationReviewDetail'];
+export type ControlCommand = Schema['CommandInput'];
+export type CommandAction = ControlCommand['action'];
 
 const MAX_EVENT_BUFFER = 128 * 1024;
 const API_PATH = '/api/v1';
@@ -167,6 +108,22 @@ export class LabApi {
     return this.read<Collection<RecordSummary>>(`${runId ? this.runPath(runId) : ''}/${section}`, signal);
   }
 
+  factoryReview(id: string, signal?: AbortSignal) {
+    return this.read<FactoryReview>(`/factory/${encodeURIComponent(id)}`, signal);
+  }
+
+  decideFactory(id: string, decision: Schema['FactoryDecisionInput']) {
+    return this.write<FactoryReview>(`/factory/${encodeURIComponent(id)}/decision`, decision);
+  }
+
+  mutationReview(runId: string, id: string, signal?: AbortSignal) {
+    return this.read<MutationReview>(`${this.runPath(runId)}/evolution/${encodeURIComponent(id)}`, signal);
+  }
+
+  decideMutation(runId: string, id: string, decision: Schema['MutationDecisionInput']) {
+    return this.write<MutationReview>(`${this.runPath(runId)}/evolution/${encodeURIComponent(id)}/decision`, decision);
+  }
+
   preflight(runId: string, expectedRevision: number) {
     return this.write<RunControl>(`${this.runPath(runId)}/preflight`, { expected_revision: expectedRevision });
   }
@@ -180,11 +137,11 @@ export class LabApi {
   }
 
   activity(runId: string, signal?: AbortSignal) {
-    return this.read<{ items: ActivityEvent[]; next_cursor: number | null }>(`${this.runPath(runId)}/activity`, signal);
+    return this.read<Schema['Page_ActivityEvent_']>(`${this.runPath(runId)}/activity`, signal);
   }
 
   artifacts(runId: string, after: number, signal?: AbortSignal) {
-    return this.read<{ items: Artifact[]; next_cursor: number | null }>(`${this.runPath(runId)}/artifacts?after=${after}`, signal);
+    return this.read<Schema['Page_ArtifactRecord_']>(`${this.runPath(runId)}/artifacts?after=${after}`, signal);
   }
 
   async artifact(runId: string, identifier: number, preview = false, signal?: AbortSignal) {
@@ -194,6 +151,10 @@ export class LabApi {
 
   observer(runId: string, signal?: AbortSignal) {
     return this.read<ObserverSummary>(`${this.runPath(runId)}/observer`, signal);
+  }
+
+  experience(runId: string, signal?: AbortSignal) {
+    return this.read<Schema['Page_Opportunity_']>(`${this.runPath(runId)}/experience`, signal);
   }
 
   async events(runId: string, after: number, signal: AbortSignal, accept: (event: AuditEvent) => void) {

@@ -24,7 +24,7 @@ Each opportunity includes source event references, observed occurrence count and
 
 The local observer reads the archived projection of explicitly approved training activity. It reports bounded event counts and cites the archive publication cursor, job, turn and step for each source. A digest covers the exact source records and the response indicates when another page is available. The observer never loads blobs or runs inference. The Live Session view displays this projection when the configured archive contains approved training activity.
 
-These modules use deterministic fixtures. Integration with the durable archive, the orchestrated staged benchmark protocol, protected holdout scheduling, a human review UI and isolated evaluation of proposed capabilities remain to be verified separately.
+The trusted activity recorder can attach typed metadata to tool results. The archive builds complete bounded traces only from explicitly approved training jobs. The Live Session API returns the resulting findings and publication citations, with no raw transcript in the response. The staged protocol and operator review endpoints use independent synthetic evidence in software tests. Isolated evaluation of proposed capabilities and scheduling of the protected target pilot require the approved runtime.
 
 ```bash
 python -m unittest discover -s tests_evolution_lab -p test_evidence.py -v

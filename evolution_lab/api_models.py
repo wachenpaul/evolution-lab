@@ -12,10 +12,18 @@ Identifier = Annotated[str, Field(min_length=1, max_length=128, pattern=r'^[A-Za
 SHA256 = Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
 Action = Literal['start', 'pause', 'drain', 'resume', 'stop']
 Window = Literal['5m', '15m', '1h', 'run']
+RunState = Literal[
+    'DRAFT', 'PREFLIGHT', 'READY', 'RUNNING', 'PAUSING', 'DRAINING', 'PAUSED', 'STOPPING',
+    'STOPPED', 'COMPLETED', 'FAILED', 'RECOVERY_REQUIRED',
+]
 
 
 class StrictInput(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
+
+
+class OutputModel(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
 class BudgetInput(StrictInput):
@@ -58,10 +66,21 @@ class SchedulerInput(PreflightInput):
     slots: Annotated[int, Field(ge=1, le=64)]
 
 
-class RunControl(BaseModel):
+class FactoryDecisionInput(PreflightInput):
+    command_id: Identifier
+    report_sha256: SHA256
+    approved: bool
+
+
+class MutationDecisionInput(PreflightInput):
+    approve: bool
+    reason: Annotated[str, Field(min_length=1, max_length=512, pattern=r'\S')]
+
+
+class RunControl(OutputModel):
     id: str
     mode: Literal['synthetic-fixtures'] | None = None
-    state: str
+    state: RunState
     revision: int
     manifest_hash: str
     deadline: float | None
@@ -80,7 +99,7 @@ class RunControl(BaseModel):
     clock_reliable: bool = False
 
 
-class Job(BaseModel):
+class Job(OutputModel):
     id: str
     status: str
     deadline: float
@@ -90,7 +109,7 @@ class Job(BaseModel):
     steps_used: int | None
 
 
-class AuditEvent(BaseModel):
+class AuditEvent(OutputModel):
     seq: int
     run_id: str
     at: float
@@ -98,7 +117,7 @@ class AuditEvent(BaseModel):
     payload: dict[str, str | int | float | bool | None]
 
 
-class ActivityEvent(BaseModel):
+class ActivityEvent(OutputModel):
     cursor: int
     occurred_at: float
     run_id: str
@@ -109,13 +128,13 @@ class ActivityEvent(BaseModel):
     step: int | None
 
 
-class Health(BaseModel):
+class Health(OutputModel):
     schema_version: Literal[1] = 1
     status: Literal['ok'] = 'ok'
     runtime_enabled: bool
 
 
-class Metric(BaseModel):
+class Metric(OutputModel):
     ts: float
     run_id: str
     scope: str
@@ -128,7 +147,7 @@ class Metric(BaseModel):
     quality: Literal['observed', 'estimated', 'stale', 'unavailable']
 
 
-class Record(BaseModel):
+class Record(OutputModel):
     id: str
     label: str
     kind: str
@@ -136,7 +155,7 @@ class Record(BaseModel):
     detail: str | None = None
 
 
-class ArtifactRecord(BaseModel):
+class ArtifactRecord(OutputModel):
     id: int
     name: str
     kind: Literal['text', 'diff', 'png', 'snapshot']
@@ -147,9 +166,34 @@ class ArtifactRecord(BaseModel):
     snapshot_sha256: str | None
 
 
+class FactoryReviewDetail(OutputModel):
+    revision: int
+    id: str
+    family: str
+    version: int
+    state: str
+    editable: bool
+    report_sha256: str | None
+    reference_passed: bool | None
+    verifier_reviewed: bool | None
+    negative_cases: int | None
+    negatives_rejected: int | None
+
+
+class MutationReviewDetail(OutputModel):
+    revision: int
+    id: str
+    parent_sha256: str
+    child_sha256: str
+    state: str
+    outcome: str
+    editable: bool
+    can_approve: bool
+
+
 T = TypeVar('T')
 
 
-class Page(BaseModel, Generic[T]):
+class Page(OutputModel, Generic[T]):
     items: list[T]
     next_cursor: str | int | None = None

@@ -145,7 +145,7 @@ textarea { height: auto; min-height: 80px; resize: vertical; }
 .status-running, .status-connected, .status-observed, .status-available, .status-completed, .status-ready, .status-approved { color: var(--accent-deep); background: var(--accent-soft); }
 .status-paused, .status-pausing, .status-draining, .status-connecting, .status-reconnecting, .status-estimated, .status-stale { color: var(--warn); background: var(--warn-soft); }
 .status-stopping, .status-failed, .status-recovery-required, .status-access-required { color: var(--danger); background: var(--danger-soft); }
-.table-scroll { overflow-x: auto; min-width: 0; }
+.table-scroll { position: relative; overflow-x: auto; min-width: 0; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 td, th { padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { font: 500 10px/1.5 var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--inset); color: var(--muted); }

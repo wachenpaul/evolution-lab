@@ -22,8 +22,10 @@ test('opens the actual fixture archive and replays its run', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Archived activity' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Job finished', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Observer summary' })).toBeVisible();
-  await page.getByText('Source events', { exact: true }).click();
+  await page.getByText('Source events', { exact: true }).first().click();
   await expect(page.getByText('#1 fixture-0001', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Training opportunities' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Repeated read', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pause replay' }).click();
   await expect(page.getByRole('button', { name: 'Follow events' })).toBeVisible();
   await page.getByRole('button', { name: 'Replay from start' }).click();
@@ -64,7 +66,7 @@ test('keeps the active view and keyboard focus at a narrow viewport', async ({ p
   const heading = page.getByRole('heading', { name: 'Benchmarks', exact: true });
   await expect(heading).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Benchmark factory', exact: true })).toBeVisible();
-  await expect(page.getByRole('cell', { name: /synthetic-workflow/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review synthetic-workflow', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Skip to workspace' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#workspace-main')).toBeFocused();
@@ -72,4 +74,19 @@ test('keeps the active view and keyboard focus at a narrow viewport', async ({ p
   await page.getByRole('button', { name: /Switch to .* theme/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('requires an explicit operator decision after independent draft validation', async ({ page }) => {
+  await page.goto('/');
+  await connect(page);
+  await page.getByRole('link', { name: 'Benchmarks', exact: true }).click();
+  await page.getByRole('button', { name: 'Review synthetic-workflow' }).click();
+  await expect(page.getByRole('heading', { name: 'Benchmark review' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record decision' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Review validated-workflow' }).click();
+  await page.getByRole('combobox', { name: 'Review decision', exact: true }).selectOption('approve');
+  await expect(page.getByRole('button', { name: 'Record decision' })).toBeDisabled();
+  await page.getByLabel('Confirm review decision').check();
+  await page.getByRole('button', { name: 'Record decision' }).click();
+  await expect(page.getByText('Decision recorded at revision 4.')).toBeVisible();
 });

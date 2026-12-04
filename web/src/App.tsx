@@ -95,7 +95,8 @@ function Dashboard({ api, tokenConfigured, onToken }: { api: LabApi; tokenConfig
   const runs = useResource(runsRequest);
   const recent = extra?.first === runs.data ? extra : null;
   const listed = [...(runs.data?.items ?? []), ...(recent?.items ?? [])];
-  const cursor = recent ? recent.cursor : runs.data?.next_cursor ?? null;
+  const listedCursor = runs.data?.next_cursor;
+  const cursor = recent ? recent.cursor : typeof listedCursor === 'string' ? listedCursor : null;
   const runId = selectedId ?? listed.find((run) => ['RUNNING', 'PAUSING', 'DRAINING', 'STOPPING'].includes(run.state))?.id ?? listed[0]?.id ?? null;
   const control = useCurrentRun(api, runId, refresh);
   const fromList = listed.find((run) => run.id === runId) ?? null;
@@ -142,7 +143,8 @@ function Dashboard({ api, tokenConfigured, onToken }: { api: LabApi; tokenConfig
     try {
       const batch = await api.runs(undefined, cursor);
       const known = new Set(listed.map((item) => item.id));
-      setExtra({ first, items: [...(recent?.items ?? []), ...batch.items.filter((item) => !known.has(item.id))], cursor: batch.next_cursor ?? null });
+      setExtra({ first, items: [...(recent?.items ?? []), ...batch.items.filter((item) => !known.has(item.id))],
+        cursor: typeof batch.next_cursor === 'string' ? batch.next_cursor : null });
     } catch { setPaginationError(true); }
     finally { setLoadingMore(false); }
   }

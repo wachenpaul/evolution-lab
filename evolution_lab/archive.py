@@ -8,6 +8,7 @@ bytes. Management and training replay have separate per-run cursors.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -15,13 +16,14 @@ import stat
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Callable
 
 from .artifacts import ArtifactInfo, ArtifactKind, validate_artifact
 from .evaluation import Split
+from .experience import ErrorClass, MAX_TRACE_STEPS, MAX_TRAINING_STEPS, Tool, ToolMetadata, ToolStep, Trace
 from .run_manifest import MAX_SAFE_INTEGER, SHA256
 
 
@@ -30,7 +32,7 @@ MAX_TOTAL_BLOB_BYTES = 4 * 1024 * 1024 * 1024
 MAX_EVENTS = 1_000_000
 MAX_PAGE = 200
 _APPLICATION_ID = 0x454C4152
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
 _LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}')
 
 
@@ -162,6 +164,15 @@ _ARTIFACT_SCHEMA = """CREATE TABLE artifacts (
     snapshot_sha256 TEXT
 )"""
 
+_EXPERIENCE_SCHEMA = """CREATE TABLE experience_steps (
+    sequence INTEGER PRIMARY KEY REFERENCES activities (sequence),
+    tool TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    subject_sha256 TEXT,
+    script_sha256 TEXT,
+    error TEXT
+)"""
+
 
 _SCHEMA = (
     """CREATE TABLE blobs (
@@ -207,6 +218,7 @@ _SCHEMA = (
     )""",
     'INSERT INTO usage (id, blob_bytes, blobs) VALUES (1, 0, 0)',
     _ARTIFACT_SCHEMA,
+    _EXPERIENCE_SCHEMA,
 )
 
 _VISIBLE_ARTIFACTS = '''SELECT a.management_cursor, a.occurred_at, a.job_id, b.sha256,
@@ -274,8 +286,10 @@ class ActivityArchive:
                     db.execute(statement)
                 db.execute(f'PRAGMA application_id = {_APPLICATION_ID}')
                 db.execute(f'PRAGMA user_version = {_SCHEMA_VERSION}')
-            elif (app_id, version) == (_APPLICATION_ID, 1):
-                db.execute(_ARTIFACT_SCHEMA)
+            elif app_id == _APPLICATION_ID and version in (1, 2):
+                if version == 1:
+                    db.execute(_ARTIFACT_SCHEMA)
+                db.execute(_EXPERIENCE_SCHEMA)
                 db.execute(f'PRAGMA user_version = {_SCHEMA_VERSION}')
             elif (app_id, version) != (_APPLICATION_ID, _SCHEMA_VERSION):
                 raise ArchiveError('unrecognized activity archive schema')
@@ -369,13 +383,15 @@ class ActivityArchive:
             raise ArchiveError('activity job is already terminal')
 
     def append(self, event: ActivityDraft, *, payload: bytes | BlobRef | None = None,
-               artifact: ArtifactInfo | None = None) -> ArchivedActivity:
+               artifact: ArtifactInfo | None = None, experience: ToolMetadata | None = None) -> ArchivedActivity:
         """Publish one bounded event and its referenced blob in a single transaction."""
         if type(event) is not ActivityDraft:
             raise ValueError('typed activity draft required')
         if artifact is not None and (type(artifact) is not ArtifactInfo or payload is None
                                      or event.kind not in (ActivityKind.ARTIFACT, ActivityKind.DIFF)):
             raise ValueError('artifact publication requires a typed artifact and an artifact event')
+        if experience is not None and (type(experience) is not ToolMetadata or event.kind is not ActivityKind.TOOL_RESULT):
+            raise ValueError('experience metadata requires a trusted tool result')
         occurred_at = self._clock()
         if type(occurred_at) not in (int, float) or not 0 <= occurred_at <= MAX_SAFE_INTEGER:
             raise ArchiveError('activity clock returned an invalid timestamp')
@@ -404,6 +420,10 @@ class ActivityArchive:
                 digest = validate_artifact(artifact, body)
                 db.execute('INSERT INTO artifacts VALUES (?, ?, ?, ?)',
                            (sequence, artifact.name, artifact.kind.value, digest))
+            if experience is not None:
+                db.execute('INSERT INTO experience_steps VALUES (?, ?, ?, ?, ?, ?)',
+                           (sequence, experience.tool.value, experience.wall_seconds, experience.subject_sha256,
+                            experience.script_sha256, experience.error.value if experience.error else None))
         return ArchivedActivity(sequence, occurred_at, event, blob)
 
     def artifacts(self, run_id: str, *, after: int = 0, limit: int = 100) -> tuple[PublishedArtifact, ...]:
@@ -478,6 +498,37 @@ class ActivityArchive:
             raise ValueError('typed activity blob reference required')
         with self._transaction() as db:
             return self._read_verified_blob(db, blob)
+
+    def approved_traces(self, run_id: str, *, limit: int = 50) -> tuple[Trace, ...]:
+        """Build bounded, read-only experience input from published training metadata."""
+        _pagination(run_id, 0, limit)
+        traces = []
+        counted = 0
+        with self._transaction() as db:
+            jobs = db.execute('''SELECT j.job_id FROM jobs j
+                WHERE j.run_id=? AND j.split=? AND j.training_approved=1
+                AND EXISTS (SELECT 1 FROM activities a JOIN experience_steps e ON a.sequence=e.sequence
+                            WHERE a.run_id=j.run_id AND a.job_id=j.job_id)
+                ORDER BY j.terminal_sequence DESC LIMIT ?''', (run_id, Split.TRAIN.value, limit))
+            for job in jobs:
+                rows = db.execute('''SELECT p.cursor, e.tool, e.seconds, e.subject_sha256, e.script_sha256, e.error
+                    FROM training_publications p JOIN activities a ON a.sequence=p.sequence
+                    LEFT JOIN experience_steps e ON a.sequence=e.sequence
+                    WHERE p.run_id=? AND a.split=? AND a.job_id=? AND a.kind=? ORDER BY p.cursor LIMIT ?''',
+                    (run_id, Split.TRAIN.value, job['job_id'], ActivityKind.TOOL_RESULT.value, MAX_TRACE_STEPS + 1)).fetchall()
+                if not rows or len(rows) > MAX_TRACE_STEPS or any(row['tool'] is None for row in rows):
+                    continue
+                if counted + len(rows) > MAX_TRAINING_STEPS:
+                    break
+                steps = tuple(ToolStep(row['cursor'], Tool(row['tool']), row['seconds'], row['subject_sha256'],
+                                       row['script_sha256'], ErrorClass(row['error']) if row['error'] else None)
+                              for row in rows)
+                content = [1, run_id, job['job_id'], [asdict(step) for step in steps]]
+                encoded = json.dumps(content, sort_keys=True, separators=(',', ':'), default=lambda item: item.value)
+                digest = hashlib.sha256(encoded.encode('ascii')).hexdigest()
+                traces.append(Trace(digest, Split.TRAIN, True, steps))
+                counted += len(steps)
+        return tuple(traces)
 
     def usage(self) -> ArchiveUsage:
         """Return trusted archive accounting across all splits."""

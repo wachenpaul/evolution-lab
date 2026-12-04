@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -36,6 +37,10 @@ def _parser():
     serve.add_argument('--factory-db', type=Path, help='optional trusted benchmark factory database')
     serve.add_argument('--reference-run', help='prepare a fresh managed synthetic reference run')
     serve.add_argument('--confirm-fixtures', action='store_true', help='allow local operator Start for that fixture run')
+    serve.add_argument('--profile-metadata', type=Path, action='append', default=[],
+                       help='declare a serving profile for the local registry')
+    serve.add_argument('--capability-graph', type=Path, help='reviewed capability graph export')
+    serve.add_argument('--capability-sha256', help='independently retained capability graph digest')
 
     for name in ('status', 'stop'):
         action = commands.add_parser(name, help=f'{name} a run through the local trusted database')
@@ -46,6 +51,7 @@ def _parser():
             action.add_argument('--reason', default='Local operator stop')
 
     commands.add_parser('check-fixtures', help='verify the fixed synthetic suite using its independent verifier')
+    commands.add_parser('api-schema', help='print the offline management API contract as OpenAPI JSON')
     fixtures = commands.add_parser('run-fixtures', help='record one bounded synthetic reference run')
     fixtures.add_argument('--db', type=Path, required=True)
     fixtures.add_argument('--archive-dir', type=Path)
@@ -149,6 +155,8 @@ def _serve(args):
     validate_management_token(token)
     if args.reference_run is not None and (not args.confirm_fixtures or token is None):
         raise ValueError('Managed fixtures require --confirm-fixtures and a local operator token')
+    if (args.capability_graph is None) != (args.capability_sha256 is None):
+        raise ValueError('Capability graph and its retained SHA-256 must be supplied together')
     ledger = ControlLedger(args.db)
     options = dict(token=token, control_origin=origin, web_directory=web)
     if args.archive_dir is not None:
@@ -162,6 +170,12 @@ def _serve(args):
     if args.factory_db is not None:
         from .factory_store import FactoryStore
         options['factory_store'] = FactoryStore(args.factory_db)
+    if args.capability_graph is not None:
+        from .registries import load_capability_graph
+        options['capability_graph'] = load_capability_graph(args.capability_graph, args.capability_sha256)
+    if args.profile_metadata:
+        from .registries import load_profile_catalog
+        options['profiles'] = load_profile_catalog(args.profile_metadata)
     runtime = None
     if args.reference_run is not None:
         from .managed_runtime import ManagedFixtureRuntime
@@ -180,6 +194,11 @@ def main(argv=None):
     try:
         if args.command == 'check-fixtures':
             return _check_fixtures()
+        if args.command == 'api-schema':
+            from .api import create_app
+            with TemporaryDirectory() as work:
+                _write(create_app(ControlLedger(Path(work) / 'schema.db')).openapi())
+            return 0
         if args.command == 'run-fixtures':
             return _run_fixtures(args)
         if args.command == 'serve':

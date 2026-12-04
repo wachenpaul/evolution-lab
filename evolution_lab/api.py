@@ -16,19 +16,25 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .archive import ArchiveError
 from .artifacts import ArtifactKind
+from .capabilities import CapabilityGraph, CapabilityKind
 from .api_models import (
-    ActivityEvent, ArtifactRecord, AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
+    ActivityEvent, ArtifactRecord, AuditEvent, CommandInput, FactoryDecisionInput, FactoryReviewDetail, Health,
+    Job, Metric, MutationDecisionInput, MutationReviewDetail, Page, PreflightInput, Record, RunControl, RunInput,
     SchedulerInput, Window,
 )
 from .control import ControlError, ControlLedger
+from .curriculum import FactoryDecision, FactoryRecord, FactoryState
+from .evidence import EvidenceOutcome
+from .experience import Opportunity, mine_experience
+from .factory_store import FactoryStore, FactoryStoreError
+from .mutation_reviews import MutationReviewStore, ReviewError, ReviewReceipt, ReviewState
 from .observer import SummaryStatus, TrainingActivitySummary, summarize_training_activity
 from .run_manifest import AdmissionBudget, MAX_SAFE_INTEGER, RunManifest
 
 if TYPE_CHECKING:
     from .archive import ActivityArchive
-    from .factory_store import FactoryStore
     from .metrics import MetricStore
-    from .mutation_reviews import MutationReviewStore
+    from .registries import ProfileDeclaration
 
 
 LOCAL_ORIGIN = 'http://127.0.0.1:8765'
@@ -110,6 +116,28 @@ def _control_view(row: dict) -> RunControl:
     return RunControl.model_validate({**row, 'mode': 'synthetic-fixtures' if mode == 'synthetic-fixtures' else None})
 
 
+def _factory_detail(item: FactoryRecord, revision: int) -> FactoryReviewDetail:
+    evidence = item.validation
+    return FactoryReviewDetail(
+        revision=revision, id=item.draft.sha256, family=item.draft.family, version=item.draft.version,
+        state=item.state.value, editable=item.state is FactoryState.VALIDATED,
+        report_sha256=evidence.report_sha256 if evidence else None,
+        reference_passed=evidence.reference_passed if evidence else None,
+        verifier_reviewed=evidence.verifier_reviewed if evidence else None,
+        negative_cases=evidence.negative_cases if evidence else None,
+        negatives_rejected=evidence.negatives_rejected if evidence else None,
+    )
+
+
+def _mutation_detail(item: ReviewReceipt) -> MutationReviewDetail:
+    return MutationReviewDetail(
+        revision=item.revision, id=item.id, parent_sha256=item.parent_sha256, child_sha256=item.child_sha256,
+        state=item.state.value, outcome=item.outcome.value,
+        editable=item.state in (ReviewState.TRAIN_RECORDED, ReviewState.HOLDOUT_RECORDED),
+        can_approve=item.state is ReviewState.HOLDOUT_RECORDED and item.outcome is EvidenceOutcome.VERIFIED_GAIN,
+    )
+
+
 def _last_event_id(value: str | None) -> int:
     if value is None:
         return 0
@@ -127,7 +155,8 @@ def validate_management_token(token: str | None) -> None:
 def create_app(ledger: ControlLedger, *, token: str | None = None, control_origin: str = LOCAL_ORIGIN,
                runtime: RuntimeAccess | None = None, web_directory: Path | None = None,
                metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None,
-               review_store: MutationReviewStore | None = None, factory_store: FactoryStore | None = None) -> FastAPI:
+               review_store: MutationReviewStore | None = None, factory_store: FactoryStore | None = None,
+               capability_graph: CapabilityGraph | None = None, profiles: tuple[ProfileDeclaration, ...] = ()) -> FastAPI:
     """Build the local API. A deployment without a runtime cannot start a run."""
     validate_management_token(token)
     app = FastAPI(title='Evolution Lab', version='1', docs_url=None, redoc_url=None, openapi_url=None,
@@ -290,6 +319,19 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         except ValueError:
             raise HTTPException(422, 'Invalid observer cursor or run identifier') from None
 
+    @routes.get('/runs/{run_id}/experience')
+    def experience(run_id: str) -> Page[Opportunity]:
+        ledger.view(run_id)
+        if activity_archive is None:
+            return Page(items=[])
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for training opportunities')
+        try:
+            traces = activity_archive.approved_traces(run_id)
+            return Page(items=list(mine_experience(traces)))
+        except ValueError:
+            raise HTTPException(422, 'Invalid training experience data') from None
+
     @routes.get('/runs/{run_id}/evolution')
     def evolution(run_id: str, after: NameCursor = '', limit: PageLimit = 100) -> Page[Record]:
         run = ledger.view(run_id)
@@ -298,8 +340,6 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
             return Page(items=[])
         if token is None:
             raise HTTPException(403, 'Operator access is required for mutation reviews')
-        from .mutation_reviews import ReviewError
-
         try:
             records = review_store.operator_reviews(candidate, after=after, limit=limit + 1)
         except ReviewError:
@@ -309,6 +349,36 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
                    kind='mutation review', status=item.state.value, detail=item.outcome.value.replace('_', ' '))
             for item in records[:limit]
         ], next_cursor=records[limit - 1].id if len(records) > limit else None)
+
+    def find_mutation(run_id: str, review_id: str) -> ReviewReceipt:
+        run = ledger.view(run_id)
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for mutation reviews')
+        candidate = run['manifest'].get('candidate_sha256')
+        if review_store is None or candidate is None:
+            raise HTTPException(404, 'Mutation review unavailable')
+        try:
+            receipt = review_store.operator_review(review_id)
+        except ReviewError:
+            raise HTTPException(404, 'Mutation review unavailable') from None
+        if receipt.child_sha256 != candidate:
+            raise HTTPException(404, 'Mutation review unavailable')
+        return receipt
+
+    @routes.get('/runs/{run_id}/evolution/{review_id}')
+    def mutation_review(run_id: str, review_id: str) -> MutationReviewDetail:
+        return _mutation_detail(find_mutation(run_id, review_id))
+
+    @routes.post('/runs/{run_id}/evolution/{review_id}/decision', dependencies=write)
+    def decide_mutation(run_id: str, review_id: str, body: MutationDecisionInput) -> MutationReviewDetail:
+        find_mutation(run_id, review_id)
+        assert review_store is not None
+        try:
+            result = review_store.decide(review_id, expected_revision=body.expected_revision, approve=body.approve,
+                                         reviewer='local-operator', reason=body.reason)
+        except ReviewError as error:
+            raise HTTPException(409, str(error)) from None
+        return _mutation_detail(result)
 
     @routes.get('/runs/{run_id}/artifacts')
     def artifacts(run_id: str, after: EventCursor = 0, limit: PageLimit = 100) -> Page[ArtifactRecord]:
@@ -379,10 +449,62 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
             for item in records[:limit]
         ], next_cursor=records[limit - 1].draft.sha256 if len(records) > limit else None)
 
+    @routes.get('/factory/{draft_id}')
+    def factory_review(draft_id: str) -> FactoryReviewDetail:
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for benchmark drafts')
+        if factory_store is not None:
+            snapshot = factory_store.snapshot()
+            for record in snapshot.records:
+                if record.draft.sha256 == draft_id:
+                    return _factory_detail(record, snapshot.revision)
+        raise HTTPException(404, 'Benchmark draft unavailable')
+
+    @routes.post('/factory/{draft_id}/decision', dependencies=write)
+    def decide_factory(draft_id: str, body: FactoryDecisionInput) -> FactoryReviewDetail:
+        if factory_store is None:
+            raise HTTPException(404, 'Benchmark draft unavailable')
+        try:
+            decision = FactoryDecision(draft_id, 'local-operator', body.report_sha256, body.approved)
+            changed = factory_store.decide(decision, expected_revision=body.expected_revision,
+                                           command_id=body.command_id)
+        except (FactoryStoreError, ValueError):
+            raise HTTPException(409, 'Benchmark decision does not match the recorded draft and validation') from None
+        return _factory_detail(changed.record, changed.revision)
+
     @routes.get('/capabilities')
+    def capabilities(kind: CapabilityKind | None = None, tag: Annotated[str | None, Query(max_length=64)] = None,
+                     after: NameCursor = '', limit: PageLimit = 100) -> Page[Record]:
+        if capability_graph is None:
+            return Page(items=[])
+        if token is None:
+            raise HTTPException(403, 'Operator access is required for capabilities')
+        try:
+            manifests = capability_graph.discover(kind=kind, tag=tag)
+        except ValueError:
+            raise HTTPException(422, 'Invalid capability filter') from None
+        available = sorted((f'{item.key.name}@{item.key.version}', item) for item in manifests)
+        records = []
+        for identifier, item in available:
+            if identifier <= after:
+                continue
+            dependencies = ', '.join(f'{key.name}@{key.version}' for key in item.dependencies)
+            detail = f'Version {item.key.version}'
+            if dependencies:
+                detail += f' · Depends on {dependencies}'
+            records.append(Record(id=identifier, label=item.key.name, kind=item.kind.value,
+                                  status='reviewed', detail=detail))
+            if len(records) > limit:
+                break
+        return Page(items=records[:limit], next_cursor=records[limit - 1].id if len(records) > limit else None)
+
     @routes.get('/profiles')
-    def records() -> Page[Record]:
-        return Page(items=[])
+    def serving_profiles() -> Page[Record]:
+        return Page(items=[
+            Record(id=item.sha256, label=f'{item.engine} · {item.engine_build}', kind='inference profile',
+                   status='declared', detail=f'{item.quantization} · KV {item.kv_cache} · MTP {item.mtp_depth}')
+            for item in profiles
+        ])
 
     app.include_router(routes)
     if web_directory is not None:

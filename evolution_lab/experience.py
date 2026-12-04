@@ -76,6 +76,23 @@ class ToolStep:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolMetadata:
+    """Redacted measurements recorded by the trusted tool broker."""
+
+    tool: Tool
+    wall_seconds: float
+    subject_sha256: str | None = None
+    script_sha256: str | None = None
+    error: ErrorClass | None = None
+
+    def __post_init__(self):
+        self.bind(1)
+
+    def bind(self, event: int) -> ToolStep:
+        return ToolStep(event, self.tool, self.wall_seconds, self.subject_sha256, self.script_sha256, self.error)
+
+
+@dataclass(frozen=True, slots=True)
 class Trace:
     sha256: str
     split: Split

@@ -60,7 +60,7 @@ export function ArtifactsPanel({ api, runId, refresh, openSettings }: {
     finally { setDownloading(null); }
   }
 
-  const next = records.data?.next_cursor;
+  const next = typeof records.data?.next_cursor === 'number' ? records.data.next_cursor : null;
   return <>
     <Panel title="Run artifacts">
       {records.data?.items.length ? <div className="table-scroll"><table>

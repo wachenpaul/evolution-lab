@@ -29,9 +29,13 @@ python -m evolution_lab serve --db results/control.db --web web/dist --archive-d
 
 The server binds to `127.0.0.1:8765`. Omit `--web` for an API-only deployment or `--archive-dir` to run without an activity archive. On Windows, `scripts/start-evolution-lab.ps1` starts the same loopback server and includes the frontend and activity archive when present. Optionally add `--metrics-db` with the local path of an authorized metrics store.
 
-Provide `EVOLUTION_LAB_CONTROL_TOKEN` through the operator environment to authorize management writes and protect read access. Enter the token into the UI for the current page session. Without a token the service offers local read access. The default CLI server has no live runtime, so preflight and Start require a future trusted supervisor with approval for the specific run. The server projects control state, budget, ordered job and event history, benchmark family metadata and optional metrics recorded by an authorized source. It keeps manifest details, private verifier outputs and operator reasons out of these projections.
+Provide `EVOLUTION_LAB_CONTROL_TOKEN` through the operator environment to authorize management writes and protect read access. Enter the token into the UI for the current page session. Without a token the service offers local read access. Preflight and Start require a supervisor prepared for the selected run. The server projects control state, budget, ordered job and event history, benchmark family metadata and optional metrics recorded by an authorized source. It keeps manifest details, private verifier outputs and operator reasons out of these projections.
 
-With an operator token configured, `--review-db` and `--factory-db` connect the trusted mutation review and benchmark factory stores. Evolution shows review summaries for the selected run's candidate. Benchmarks shows the state of proposed families. These projections omit private report content and identities of evaluators and reviewers.
+With an operator token configured, `--review-db` and `--factory-db` connect the trusted mutation review and benchmark factory stores. Evolution shows review summaries for the selected run's candidate. Benchmarks shows proposed families. Open a row to inspect evidence and record an explicit decision against the current revision. Mutation decisions require a reason. Independent evidence gates approval and the recorded decision is separate from candidate activation. These views omit private reports and evaluator identities.
+
+Use `--capability-graph PATH --capability-sha256 DIGEST` to display an exported capability graph pinned to its canonical SHA-256. Use `--profile-metadata PATH` to list versioned operator declarations for model and engine metadata. The registry marks each profile as declared. Runtime approval and measured performance have their own evidence.
+
+Live Session shows an observer summary and cited tool-pattern findings when the archive contains explicitly approved training activity. The findings use bounded tool metadata and do not load raw transcripts.
 
 The Artifacts view requires operator access. It previews UTF-8 logs, structured reports, diffs and bounded PNG screenshots. Downloads include the original bytes and SHA-256 metadata remains visible in the preview. Verified USTAR snapshots are available as downloads. The fixed synthetic reference run publishes its own `fixture-report.json`. Held-out material and raw, undeclared archive blobs stay outside this view.
 
@@ -63,3 +67,5 @@ Treat backups as private operational data. A restore preserves the ledger's reco
 ## Browser checks
 
 Run `npm test` from `web/` with the development Python environment active. The suite builds the frontend, starts the actual loopback API on a disposable ledger and runs Playwright. Install Playwright's Chromium or set `EVOLUTION_LAB_CHROMIUM` to an installed Chromium executable.
+
+After changing an API response, use `npm run generate:api` from `web/` with the development Python environment active. `npm run check:api` verifies the checked-in TypeScript declarations against the backend schema without starting a server.

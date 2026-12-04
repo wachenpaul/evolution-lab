@@ -87,6 +87,7 @@ class ArtifactTests(unittest.TestCase):
         self.archive.append(ActivityDraft('run', ActivityKind.RUN_STARTED))
         with sqlite3.connect(self.directory / ActivityArchive.DATABASE) as db:
             db.execute('DROP TABLE artifacts')
+            db.execute('DROP TABLE experience_steps')
             db.execute('PRAGMA user_version=1')
         self.archive = ActivityArchive(self.directory)
         package = io.BytesIO()
