@@ -253,6 +253,31 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(self.ledger.events('r')[-1]['at'], 100)
         self.assertFalse(self.view()['clock_reliable'])
 
+    def test_clock_exception_does_not_prevent_verified_cleanup(self):
+        self.start()
+        self.reserve()
+
+        def unavailable_clock():
+            raise OSError('clock unavailable')
+
+        self.ledger = ControlLedger(self.path, clock=unavailable_clock)
+        with self.assertRaises(ControlError):
+            self.reserve('unavailable')
+        self.cmd('stop', confirmed=True)
+        self.settle(outcome='CANCELLED')
+        self.assertEqual(self.idle()['state'], 'STOPPED')
+
+    def test_read_observed_deadline_blocks_later_rolled_back_admission(self):
+        self.start()
+        self.reserve(wall_seconds=10)
+        self.now = 111
+        self.assertEqual(self.view()['expired_active_jobs'], ['j'])
+        self.now = 105
+        with self.assertRaises(ControlError):
+            self.reserve('rolled-back', wall_seconds=1)
+        self.ledger = ControlLedger(self.path, clock=lambda: self.now)
+        self.assertFalse(self.view()['admission_open'])
+
     def test_readers_do_not_reserve_writer_lock(self):
         self.start()
         with sqlite3.connect(self.path, isolation_level=None) as writer:

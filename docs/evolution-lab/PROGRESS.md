@@ -30,8 +30,8 @@
 
 ## P1 control invariants
 
-- [x] Added five regressions for durable wall-clock rollback handling, schema-1 migration, read transactions alongside an active SQLite writer, verified stop during a clock fault, and an overrun reported during stop.
-- [x] `python -m unittest discover -s tests_evolution_lab -p test_control.py -v` passed all 30 ledger tests. Target monotonic timers, supervisor cleanup and isolation remain open.
+- [x] Added seven regressions covering wall-clock rollback and clock callback failure, schema-1 migration, read transactions alongside an active SQLite writer, verified stop during a clock fault, and an overrun reported during stop.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_control.py -v` passed all 32 ledger tests. Target monotonic timers, supervisor cleanup and isolation remain open.
 
 ## Phase acceptance
 

@@ -12,6 +12,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Lock
 from typing import Callable
 
 
@@ -85,6 +86,8 @@ class ControlLedger:
         if self.path == ':memory:':
             raise ControlError('a durable file database is required')
         self._clock = clock
+        self._clock_lock = Lock()
+        self._last_sample = 0
         self.host_max_jobs = _int(host_max_jobs, 'host_max_jobs', minimum=1, maximum=64)
         self.host_token_cap = _int(host_token_cap, 'host_token_cap', minimum=1)
         self.host_step_cap = _int(host_step_cap, 'host_step_cap', minimum=1)
@@ -103,7 +106,10 @@ class ControlLedger:
                 db.execute('PRAGMA user_version=2')
 
     def clock(self):
-        value = self._clock()
+        try:
+            value = self._clock()
+        except Exception as exc:
+            raise ControlError('host clock unavailable') from exc
         if type(value) not in (int, float) or not 0 <= value < 2**52:
             raise ControlError('invalid host clock')
         return value
@@ -126,22 +132,24 @@ class ControlLedger:
             db.close()
 
     def _clock_sample(self, db):
-        last_sample = db.execute('SELECT last_sample FROM clock_guard WHERE id=1').fetchone()[0]
-        try:
-            now = self.clock()
-        except ControlError:
-            return last_sample, False
-        if now < last_sample:
-            return last_sample, False
-        return now, True
+        persisted = db.execute('SELECT last_sample FROM clock_guard WHERE id=1').fetchone()[0]
+        with self._clock_lock:
+            self._last_sample = max(self._last_sample, persisted)
+            try:
+                now = self.clock()
+            except ControlError:
+                return self._last_sample, False
+            if now < self._last_sample:
+                return self._last_sample, False
+            self._last_sample = now
+            return now, True
 
     @contextmanager
     def _write(self):
         rejection = None
         with self._tx() as db:
             now, reliable = self._clock_sample(db)
-            if reliable:
-                db.execute('UPDATE clock_guard SET last_sample=? WHERE id=1', (now,))
+            db.execute('UPDATE clock_guard SET last_sample=? WHERE id=1', (now,))
             # Retain the time observation even if the operation is rejected.
             # Otherwise a clock rollback can reopen an already expired deadline.
             db.execute('SAVEPOINT operation')
