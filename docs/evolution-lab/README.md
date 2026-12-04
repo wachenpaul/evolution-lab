@@ -1,5 +1,7 @@
 # Evolution Lab — P0 endpoint screening
 
+See the [local operator workflow](OPERATOR.md) for the management application, synthetic software checks and ledger recovery. The target inference probe is described below.
+
 This is the initial implementation increment, not a complete DGM or an approved runtime for generated code. It preserves the upstream project and only adds namespaced files. Upstream base: `jennyzzt/dgm` commit `a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2`, Apache-2.0. Use Python 3.10+; the P0 probe has no third-party dependencies. Do not execute the upstream evolution loop until P1 isolation tests and manual approval are complete.
 
 ## Run on the Windows inference host

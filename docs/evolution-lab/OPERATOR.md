@@ -1,0 +1,55 @@
+# Local operator workflow
+
+Install the files in `requirements_evolution_lab_dev.txt` in an isolated Python environment for development. The optional management server uses `requirements_evolution_lab.txt`. From the repository root:
+
+```sh
+python -m pip install -r requirements_evolution_lab_dev.txt
+python -m unittest discover -s tests_evolution_lab -v
+python -m pytest -q tests
+python -m evolution_lab check-fixtures
+```
+
+`check-fixtures` executes the pinned deterministic suite directly against independent trusted state. It produces a software check with a suite digest and pass count. GPU, Docker and real browser work are deferred to the [target acceptance checklist](TARGET-ACCEPTANCE.md).
+
+Record a bounded synthetic reference run when you want to inspect the actual persisted jobs and events. Use a fresh run ID. The command creates one run, records its independent results and exits.
+
+```sh
+mkdir -p results/activity
+python -m evolution_lab run-fixtures --db results/control.db --archive-dir results/activity reference-suite --confirm
+```
+
+## Management interface
+
+Build the local web assets with `npm ci` and `npm run build` in `web/`. Use the same origin for API and UI in normal operation:
+
+```sh
+mkdir -p results
+python -m evolution_lab serve --db results/control.db --web web/dist --archive-dir results/activity
+```
+
+The server binds to `127.0.0.1:8765`. Omit `--web` for an API-only deployment or `--archive-dir` to run without an activity archive. On Windows, `scripts/start-evolution-lab.ps1` starts the same loopback server and includes the frontend and activity archive when present. Optionally add `--metrics-db` with the local path of an authorized metrics store.
+
+Provide `EVOLUTION_LAB_CONTROL_TOKEN` through the operator environment to authorize management writes and protect read access. Enter the token into the UI for the current page session. Without a token the service offers local read access. The default CLI server has no live runtime, so preflight and Start require a future trusted supervisor with approval for the specific run. The server projects control state, budget, ordered job and event history, benchmark family metadata and optional metrics recorded by an authorized source. It keeps manifest details, private verifier outputs and operator reasons out of these projections.
+
+## CLI stop and recovery
+
+```sh
+python -m evolution_lab status --db results/control.db RUN_ID
+python -m evolution_lab stop --db results/control.db RUN_ID --confirm
+```
+
+The CLI can record the stop without the web service. A committed stop closes admission. The trusted supervisor owns active cancellation and reports verified idle before the run becomes `STOPPED`.
+
+Use the local backup commands with a fresh destination. Retain the SHA-256 printed by `backup` alongside the operator's recovery record.
+
+```sh
+python -m evolution_lab backup --db results/control.db --output results/control.backup.db
+python -m evolution_lab verify-backup results/control.backup.db --sha256 EXPECTED_DIGEST
+python -m evolution_lab restore results/control.backup.db --sha256 EXPECTED_DIGEST --output results/restored.db
+```
+
+Treat backups as private operational data. A restore preserves the ledger's recorded state, including in-flight reservations. Before new work after a crash, independently verify cleanup and reconcile any uncertain jobs through the trusted supervisor.
+
+## Browser checks
+
+Run `npm test` from `web/` with the development Python environment active. The suite builds the frontend, starts the actual loopback API on a disposable ledger and runs Playwright. Install Playwright's Chromium or set `EVOLUTION_LAB_CHROMIUM` to an installed Chromium executable.

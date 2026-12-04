@@ -6,7 +6,10 @@ import unittest
 from fastapi.testclient import TestClient
 
 from evolution_lab.api import PreflightDecision, create_app
+from evolution_lab.archive import ActivityArchive, ActivityDraft, ActivityKind
 from evolution_lab.control import ControlLedger
+from evolution_lab.evaluation import Split
+from evolution_lab.metrics import MetricStore, MetricWindow
 
 
 TOKEN = 'local-test-token-with-sufficient-length'
@@ -169,6 +172,39 @@ class APITests(unittest.TestCase):
         replay = self.command('start', state['revision'], command_id='start-once')
         self.assertEqual(replay.json(), first.json())
         self.assertEqual(self.command('start', state['revision'], command_id='different-command').status_code, 403)
+
+    def test_activity_projection_excludes_holdout_payload_and_cursor_gaps(self):
+        self.create()
+        directory = Path(self.ledger.path).parent
+        archive = ActivityArchive(directory)
+        archive.append(ActivityDraft('run-a', ActivityKind.RUN_STARTED))
+        archive.append(ActivityDraft('run-a', ActivityKind.JOB_FINISHED, 'sealed-job',
+                                     split=Split.LOCKED_HOLDOUT), payload=b'sealed-observation')
+        archive.append(ActivityDraft('run-a', ActivityKind.JOB_FINISHED, 'training-job',
+                                     split=Split.TRAIN), payload=b'raw-training-observation')
+        client = TestClient(create_app(self.ledger, token=TOKEN, activity_archive=archive), base_url=ORIGIN)
+        route = '/api/v1/runs/run-a/activity?limit=1'
+        first = client.get(route, headers=AUTH).json()
+        self.assertEqual(first['next_cursor'], 1)
+        later = client.get(route + '&after=1', headers=AUTH)
+        self.assertEqual([row['cursor'] for row in later.json()['items']], [2])
+        self.assertIsNone(later.json()['next_cursor'])
+        for value in ('sealed', 'raw-training-observation', 'blob', 'sha256'):
+            self.assertNotIn(value, later.text)
+
+    def test_metric_route_returns_explicitly_unavailable_samples(self):
+        self.create()
+        directory = Path(self.ledger.path).parent
+        store = MetricStore(directory / 'metrics.db')
+        store.record_window(MetricWindow('run-a', 'run', 0, 10, 100))
+        client = TestClient(create_app(self.ledger, token=TOKEN, metrics_store=store), base_url=ORIGIN)
+        samples = client.get('/api/v1/runs/run-a/metrics', headers=AUTH).json()['items']
+        self.assertTrue(samples)
+        by_name = {item['metric']: item for item in samples}
+        self.assertEqual(by_name.pop('window_seconds')['value'], 10.0)
+        for item in by_name.values():
+            self.assertIsNone(item['value'])
+            self.assertEqual(item['quality'], 'unavailable')
 
 
 if __name__ == '__main__':

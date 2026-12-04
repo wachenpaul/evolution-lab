@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import hmac
 from pathlib import Path
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Literal, Protocol, TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -14,12 +14,17 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .archive import ArchiveError
 from .api_models import (
-    AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
+    ActivityEvent, AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
     SchedulerInput, Window,
 )
 from .control import ControlError, ControlLedger
 from .run_manifest import AdmissionBudget, MAX_SAFE_INTEGER, RunManifest
+
+if TYPE_CHECKING:
+    from .archive import ActivityArchive
+    from .metrics import MetricStore
 
 
 LOCAL_ORIGIN = 'http://127.0.0.1:8765'
@@ -95,6 +100,11 @@ def _audit_view(event: dict) -> AuditEvent:
     return AuditEvent.model_validate({**event, 'payload': project})
 
 
+def _control_view(row: dict) -> RunControl:
+    mode = row['manifest'].get('mode')
+    return RunControl.model_validate({**row, 'mode': 'synthetic-fixtures' if mode == 'synthetic-fixtures' else None})
+
+
 def _last_event_id(value: str | None) -> int:
     if value is None:
         return 0
@@ -104,7 +114,8 @@ def _last_event_id(value: str | None) -> int:
 
 
 def create_app(ledger: ControlLedger, *, token: str | None = None, control_origin: str = LOCAL_ORIGIN,
-               runtime: RuntimeAccess | None = None, web_directory: Path | None = None) -> FastAPI:
+               runtime: RuntimeAccess | None = None, web_directory: Path | None = None,
+               metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None) -> FastAPI:
     """Build the local API. A deployment without a runtime cannot start a run."""
     if token is not None and (len(token) < 32 or not token.isascii() or not token.isprintable()
                               or any(character.isspace() for character in token)):
@@ -137,6 +148,10 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
             status = 409
         return JSONResponse({'detail': str(exc)}, status_code=status)
 
+    @app.exception_handler(ArchiveError)
+    async def unavailable_archive(request: Request, exc: ArchiveError):
+        return JSONResponse({'detail': 'Local activity archive unavailable'}, status_code=503)
+
     def require_token(authorization: str | None):
         if (authorization is None or token is None or not authorization.isascii()
                 or not hmac.compare_digest(authorization, f'Bearer {token}')):
@@ -164,7 +179,7 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
     @routes.get('/runs')
     def runs(after: NameCursor = '', limit: PageLimit = 100) -> Page[RunControl]:
         records = ledger.runs(after=after, limit=limit + 1)
-        return Page(items=[RunControl.model_validate(row) for row in records[:limit]],
+        return Page(items=[_control_view(row) for row in records[:limit]],
                     next_cursor=records[limit - 1]['id'] if len(records) > limit else None)
 
     @routes.post('/runs', status_code=201, dependencies=write)
@@ -172,12 +187,12 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         budget = body.manifest.budget.model_dump()
         metadata = body.manifest.model_dump(exclude={'budget', 'schema_version'})
         manifest = RunManifest(**metadata, budget=AdmissionBudget(**budget))
-        return RunControl.model_validate(ledger.create(body.id, manifest=manifest, **budget))
+        return _control_view(ledger.create(body.id, manifest=manifest, **budget))
 
     @routes.get('/runs/{run_id}/control')
     @routes.get('/runs/{run_id}')
     def control(run_id: str) -> RunControl:
-        return RunControl.model_validate(ledger.view(run_id))
+        return _control_view(ledger.view(run_id))
 
     @routes.post('/runs/{run_id}/preflight', dependencies=write)
     def preflight(run_id: str, body: PreflightInput) -> RunControl:
@@ -189,7 +204,7 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         result = runtime.preflight(run)
         updated = ledger.preflight(run_id, expected_revision=body.expected_revision,
                                    report_ref=result.report_ref, passed=result.passed)
-        return RunControl.model_validate(updated)
+        return _control_view(updated)
 
     @routes.post('/runs/{run_id}/commands', dependencies=write)
     def command(run_id: str, body: CommandInput) -> RunControl:
@@ -197,15 +212,15 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         command.update(actor='local-operator', checkpoint_verified=body.action == 'resume')
         receipt = ledger.command_receipt(run_id, **command)
         if receipt is not None:
-            return RunControl.model_validate(receipt)
+            return _control_view(receipt)
         if body.action in ('start', 'resume'):
             if runtime is None or runtime.authorize(body.action, ledger.view(run_id)) is not True:
                 raise HTTPException(403, 'Trusted runtime approval is required')
-        return RunControl.model_validate(ledger.command(run_id, **command))
+        return _control_view(ledger.command(run_id, **command))
 
     @routes.patch('/runs/{run_id}/scheduler', dependencies=write)
     def scheduler(run_id: str, body: SchedulerInput) -> RunControl:
-        return RunControl.model_validate(ledger.adjust_scheduler(run_id, **body.model_dump()))
+        return _control_view(ledger.adjust_scheduler(run_id, **body.model_dump()))
 
     @routes.get('/runs/{run_id}/jobs')
     def jobs(run_id: str, after: NameCursor = '', limit: PageLimit = 100) -> Page[Job]:
@@ -234,7 +249,23 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
     @routes.get('/runs/{run_id}/metrics')
     def metrics(run_id: str, window: Window = 'run') -> Page[Metric]:
         ledger.view(run_id)
-        return Page(items=[])
+        samples = () if metrics_store is None else metrics_store.samples(run_id, window=window)
+        return Page(items=[Metric.model_validate(asdict(sample)) for sample in samples])
+
+    @routes.get('/runs/{run_id}/activity')
+    def activity(run_id: str, after: EventCursor = 0, limit: PageLimit = 100) -> Page[ActivityEvent]:
+        ledger.view(run_id)
+        if activity_archive is None:
+            return Page(items=[])
+        try:
+            records = activity_archive.replay(run_id, after=after, limit=limit + 1)
+        except ValueError:
+            raise HTTPException(422, 'Invalid activity cursor or run identifier') from None
+        return Page(items=[
+            ActivityEvent(cursor=row.cursor, occurred_at=row.occurred_at, run_id=row.run_id, kind=row.kind.value,
+                          job_id=row.job_id, turn_id=row.turn_id, generation_id=row.generation_id, step=row.step)
+            for row in records[:limit]
+        ], next_cursor=records[limit - 1].cursor if len(records) > limit else None)
 
     @routes.get('/runs/{run_id}/artifacts')
     @routes.get('/runs/{run_id}/evolution')
@@ -243,6 +274,15 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
         return Page(items=[])
 
     @routes.get('/benchmarks')
+    def benchmarks() -> Page[Record]:
+        from .benchmarks import Family
+
+        return Page(items=[
+            Record(id=family.value, label=family.value.replace('-', ' ').title(), kind='synthetic fixture',
+                   status='available', detail='Deterministic L1–L3 fixtures')
+            for family in Family
+        ])
+
     @routes.get('/capabilities')
     @routes.get('/profiles')
     def records() -> Page[Record]:

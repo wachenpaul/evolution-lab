@@ -60,6 +60,7 @@ class SchedulerInput(PreflightInput):
 
 class RunControl(BaseModel):
     id: str
+    mode: Literal['synthetic-fixtures'] | None = None
     state: str
     revision: int
     manifest_hash: str
@@ -95,6 +96,17 @@ class AuditEvent(BaseModel):
     at: float
     kind: str
     payload: dict[str, str | int | float | bool | None]
+
+
+class ActivityEvent(BaseModel):
+    cursor: int
+    occurred_at: float
+    run_id: str
+    kind: str
+    job_id: str | None
+    turn_id: str | None
+    generation_id: str | None
+    step: int | None
 
 
 class Health(BaseModel):
