@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS runs (
   wall_seconds INTEGER NOT NULL CHECK(wall_seconds > 0), deadline REAL,
   tokens_used INTEGER NOT NULL DEFAULT 0 CHECK(tokens_used >= 0),
   steps_used INTEGER NOT NULL DEFAULT 0 CHECK(steps_used >= 0),
-  preflight_ref TEXT, checkpoint_ref TEXT
+  preflight_ref TEXT, checkpoint_ref TEXT, scheduler_slots INTEGER CHECK(scheduler_slots > 0)
 );
 CREATE TABLE IF NOT EXISTS jobs (
   run_id TEXT NOT NULL REFERENCES runs(id), id TEXT NOT NULL,
@@ -97,7 +97,7 @@ class ControlLedger:
         self.host_wall_cap = _int(host_wall_cap, 'host_wall_cap', minimum=1)
         with self._tx() as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise ControlError('unsupported control database schema')
             # Execute individually: executescript would implicitly commit.
             for statement in SCHEMA.split(';'):
@@ -106,7 +106,12 @@ class ControlLedger:
             if version < 2:
                 db.execute('''INSERT INTO clock_guard(id,last_sample)
                               SELECT 1,COALESCE(MAX(at),0) FROM events''')
-                db.execute('PRAGMA user_version=2')
+            if version in (1, 2) and 'scheduler_slots' not in {
+                row['name'] for row in db.execute('PRAGMA table_info(runs)')
+            }:
+                db.execute('ALTER TABLE runs ADD COLUMN scheduler_slots INTEGER CHECK(scheduler_slots > 0)')
+            if version < 3:
+                db.execute('PRAGMA user_version=3')
 
     def clock(self):
         try:
@@ -191,6 +196,9 @@ class ControlLedger:
                 and row['max_jobs'] <= self.host_max_jobs
                 and row['wall_seconds'] <= self.host_wall_cap)
 
+    def _slots(self, row):
+        return min(row['scheduler_slots'] or row['max_jobs'], self.host_max_jobs)
+
     def _view(self, db, now, reliable, run_id):
         row = dict(self._run(db, run_id))
         held = self._held(db, run_id)
@@ -198,6 +206,7 @@ class ControlLedger:
                    steps_reserved=held['steps'])
         row['manifest'] = json.loads(row['manifest'])
         row['schema_version'] = 1
+        row['scheduler_slots'] = self._slots(row)
         row['clock_reliable'] = reliable
         row['expired_active_jobs'] = [r[0] for r in db.execute(
             "SELECT id FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? ORDER BY id",
@@ -206,7 +215,7 @@ class ControlLedger:
                                  and self._within_host(row)
                                  and not row['expired_active_jobs']
                                  and now < row['deadline']
-                                 and held['n'] < min(row['max_jobs'], self.host_max_jobs)
+                                 and held['n'] < row['scheduler_slots']
                                  and row['tokens_used'] + held['tokens'] < min(row['token_limit'], self.host_token_cap)
                                  and row['steps_used'] + held['steps'] < min(row['step_limit'], self.host_step_cap))
         return row
@@ -246,6 +255,13 @@ class ControlLedger:
             now, reliable = self._clock_sample(db)
             return self._view(db, now, reliable, run_id)
 
+    def runs(self, *, after='', limit=100):
+        _int(limit, 'limit', minimum=1, maximum=101)
+        with self._tx(write=False) as db:
+            now, reliable = self._clock_sample(db)
+            ids = db.execute('SELECT id FROM runs WHERE id>? ORDER BY id LIMIT ?', (after, limit))
+            return [self._view(db, now, reliable, row['id']) for row in ids]
+
     def preflight(self, run_id, *, expected_revision, report_ref, passed):
         """Record a trusted external preflight verdict; does not perform it."""
         _name(report_ref, 'report_ref')
@@ -260,6 +276,37 @@ class ControlLedger:
             db.execute('UPDATE runs SET preflight_ref=? WHERE id=?', (report_ref, run_id))
             self._event(db, now, run_id, 'preflight.recorded', {'report_ref':report_ref,'passed':passed})
             return self._view(db, now, reliable, run_id)
+
+    def adjust_scheduler(self, run_id, *, expected_revision, slots):
+        """Adjust future job admissions within the original run and host ceilings."""
+        _int(expected_revision, 'expected_revision')
+        _int(slots, 'slots', minimum=1, maximum=64)
+        with self._write() as (db, now, reliable):
+            row = self._run(db, run_id)
+            if row['revision'] != expected_revision or row['state'] in (*TERMINAL, 'RECOVERY_REQUIRED', 'STOPPING'):
+                raise ControlError('stale revision or scheduler is closed')
+            if slots > min(row['max_jobs'], self.host_max_jobs):
+                raise ControlError('scheduler request exceeds immutable ceiling')
+            db.execute('UPDATE runs SET scheduler_slots=?,revision=revision+1 WHERE id=?', (slots, run_id))
+            self._event(db, now, run_id, 'scheduler.changed', {'slots': slots, 'revision': expected_revision + 1})
+            return self._view(db, now, reliable, run_id)
+
+    def _command_receipt(self, db, run_id, command_id, signature):
+        prior = db.execute('SELECT signature,result FROM commands WHERE run_id=? AND id=?',
+                           (run_id, command_id)).fetchone()
+        if prior is not None:
+            if prior['signature'] != signature:
+                raise ControlError('command ID conflict')
+            return json.loads(prior['result'])
+        return None
+
+    def command_receipt(self, run_id, *, command_id, actor, action, expected_revision,
+                        reason, checkpoint_verified=False, confirmed=False):
+        """Read a committed receipt without authorizing or applying new work."""
+        signature = _json([actor, action, expected_revision, reason, checkpoint_verified, confirmed])
+        with self._tx(write=False) as db:
+            self._run(db, run_id)
+            return self._command_receipt(db, run_id, command_id, signature)
 
     def command(self, run_id, *, command_id, actor, action, expected_revision,
                 reason, checkpoint_verified=False, confirmed=False):
@@ -278,11 +325,9 @@ class ControlLedger:
         signature = _json([actor,action,expected_revision,reason,checkpoint_verified,confirmed])
         with self._write() as (db, now, reliable):
             row = self._run(db, run_id)
-            prior = db.execute('SELECT * FROM commands WHERE run_id=? AND id=?',(run_id,command_id)).fetchone()
-            if prior:
-                if prior['signature'] != signature:
-                    raise ControlError('command ID conflict')
-                return json.loads(prior['result'])
+            prior = self._command_receipt(db, run_id, command_id, signature)
+            if prior is not None:
+                return prior
             if row['revision'] != expected_revision:
                 raise ControlError('stale revision')
             state = row['state']
@@ -335,7 +380,7 @@ class ControlLedger:
                 raise ControlError('admission closed or wall deadline exceeds run')
             if db.execute("SELECT 1 FROM jobs WHERE run_id=? AND status IN ('ACTIVE','UNKNOWN') AND deadline<=? LIMIT 1",(run_id,now)).fetchone():
                 raise ControlError('expired worker requires reconciliation')
-            if held['n'] >= min(row['max_jobs'],self.host_max_jobs):
+            if held['n'] >= self._slots(row):
                 raise ControlError('job capacity exhausted')
             if row['tokens_used']+held['tokens']+tokens > min(row['token_limit'],self.host_token_cap):
                 raise ControlError('token budget exhausted')
@@ -417,10 +462,14 @@ class ControlLedger:
             self._event(db,now,run_id,'recovery.required',{})
             return self._view(db, now, reliable, run_id)
 
-    def jobs(self, run_id):
+    def jobs(self, run_id, *, after='', limit=None):
+        if limit is not None:
+            _int(limit, 'limit', minimum=1, maximum=101)
         with self._tx(write=False) as db:
             self._run(db,run_id)
-            return [dict(row) for row in db.execute('SELECT * FROM jobs WHERE run_id=? ORDER BY id',(run_id,))]
+            return [dict(row) for row in db.execute(
+                'SELECT * FROM jobs WHERE run_id=? AND id>? ORDER BY id LIMIT ?',
+                (run_id, after, -1 if limit is None else limit))]
 
     def events(self, run_id, *, after=0, limit=100):
         _int(after,'after')

@@ -1,0 +1,254 @@
+"""Loopback management API for the trusted ledger and operator."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import hmac
+from pathlib import Path
+from typing import Annotated, Literal, Protocol
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .api_models import (
+    AuditEvent, CommandInput, Health, Job, Metric, Page, PreflightInput, Record, RunControl, RunInput,
+    SchedulerInput, Window,
+)
+from .control import ControlError, ControlLedger
+from .run_manifest import AdmissionBudget, MAX_SAFE_INTEGER, RunManifest
+
+
+LOCAL_ORIGIN = 'http://127.0.0.1:8765'
+MAX_BODY_BYTES = 16_384
+PageLimit = Annotated[int, Query(ge=1, le=100)]
+NameCursor = Annotated[str, Query(max_length=256)]
+EventCursor = Annotated[int, Query(ge=0, le=MAX_SAFE_INTEGER)]
+
+
+@dataclass(frozen=True, slots=True)
+class PreflightDecision:
+    report_ref: str
+    passed: bool
+
+
+class RuntimeAccess(Protocol):
+    """Trusted process-local preflight and approval hooks."""
+
+    def preflight(self, run: Mapping) -> PreflightDecision: ...
+
+    def authorize(self, action: Literal['start', 'resume'], run: Mapping) -> bool: ...
+
+
+class BoundedControlBody:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope['type'] != 'http' or not scope['path'].startswith('/api/v1/')
+                or scope['method'] not in ('POST', 'PATCH')):
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            chunk = await receive()
+            if chunk['type'] == 'http.disconnect':
+                return
+            data = chunk.get('body', b'')
+            if len(body) + len(data) > MAX_BODY_BYTES:
+                await JSONResponse({'detail': 'Request body too large'}, status_code=413)(scope, receive, send)
+                return
+            body.extend(data)
+            if not chunk.get('more_body', False):
+                break
+
+        message = {'type': 'http.request', 'body': bytes(body), 'more_body': False}
+
+        async def replay():
+            nonlocal message
+            if message is not None:
+                saved, message = message, None
+                return saved
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
+AUDIT_FIELDS = {
+    'run.created': ('manifest_hash',),
+    'preflight.recorded': ('passed',),
+    'command.applied': ('id', 'action', 'revision', 'state'),
+    'scheduler.changed': ('slots', 'revision'),
+    'job.reserved': ('job_id', 'tokens', 'steps', 'deadline'),
+    'job.settled': ('job_id', 'outcome', 'tokens', 'steps', 'unknown_tokens', 'unknown_steps', 'overrun'),
+    'budget.violation': ('job_id',),
+    'supervisor.idle_verified': ('state',),
+}
+
+
+def _audit_view(event: dict) -> AuditEvent:
+    payload = event['payload']
+    project = {key: payload[key] for key in AUDIT_FIELDS.get(event['kind'], ()) if key in payload}
+    return AuditEvent.model_validate({**event, 'payload': project})
+
+
+def _last_event_id(value: str | None) -> int:
+    if value is None:
+        return 0
+    if not value.isascii() or not value.isdecimal() or len(value) > 16 or int(value) > MAX_SAFE_INTEGER:
+        raise HTTPException(422, 'Invalid Last-Event-ID')
+    return int(value)
+
+
+def create_app(ledger: ControlLedger, *, token: str | None = None, control_origin: str = LOCAL_ORIGIN,
+               runtime: RuntimeAccess | None = None, web_directory: Path | None = None) -> FastAPI:
+    """Build the local API. A deployment without a runtime cannot start a run."""
+    if token is not None and (len(token) < 32 or not token.isascii() or not token.isprintable()
+                              or any(character.isspace() for character in token)):
+        raise ValueError('Management token must contain at least 32 printable ASCII characters without spaces')
+    app = FastAPI(title='Evolution Lab', version='1', docs_url=None, redoc_url=None, openapi_url=None,
+                  telemetry={'tracing': False, 'metrics': False, 'logs': False})
+    app.add_middleware(BoundedControlBody)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'], www_redirect=False)
+
+    @app.middleware('http')
+    async def response_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith('/api/v1/'):
+            response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, exc: RequestValidationError):
+        return JSONResponse({'detail': 'Invalid request'}, status_code=422)
+
+    @app.exception_handler(ControlError)
+    async def rejected_control(request: Request, exc: ControlError):
+        if str(exc) == 'unknown run':
+            status = 404
+        elif str(exc) in ('invalid token_limit', 'invalid step_limit', 'invalid max_jobs', 'invalid wall_seconds'):
+            status = 422
+        else:
+            status = 409
+        return JSONResponse({'detail': str(exc)}, status_code=status)
+
+    def require_token(authorization: str | None):
+        if (authorization is None or token is None or not authorization.isascii()
+                or not hmac.compare_digest(authorization, f'Bearer {token}')):
+            raise HTTPException(401, 'Local operator token required', headers={'WWW-Authenticate': 'Bearer'})
+
+    def authorize_read(authorization: Annotated[str | None, Header()] = None):
+        if token is not None:
+            require_token(authorization)
+
+    def authorize_write(authorization: Annotated[str | None, Header()] = None,
+                        origin: Annotated[str | None, Header()] = None):
+        if token is None:
+            raise HTTPException(403, 'Management writes are disabled')
+        require_token(authorization)
+        if origin is not None and origin != control_origin:
+            raise HTTPException(403, 'Unapproved browser origin')
+
+    @app.get('/api/v1/health')
+    def health() -> Health:
+        return Health(runtime_enabled=runtime is not None)
+
+    routes = APIRouter(prefix='/api/v1', dependencies=[Depends(authorize_read)])
+    write = [Depends(authorize_write)]
+
+    @routes.get('/runs')
+    def runs(after: NameCursor = '', limit: PageLimit = 100) -> Page[RunControl]:
+        records = ledger.runs(after=after, limit=limit + 1)
+        return Page(items=[RunControl.model_validate(row) for row in records[:limit]],
+                    next_cursor=records[limit - 1]['id'] if len(records) > limit else None)
+
+    @routes.post('/runs', status_code=201, dependencies=write)
+    def create_run(body: RunInput) -> RunControl:
+        budget = body.manifest.budget.model_dump()
+        metadata = body.manifest.model_dump(exclude={'budget', 'schema_version'})
+        manifest = RunManifest(**metadata, budget=AdmissionBudget(**budget))
+        return RunControl.model_validate(ledger.create(body.id, manifest=manifest, **budget))
+
+    @routes.get('/runs/{run_id}/control')
+    @routes.get('/runs/{run_id}')
+    def control(run_id: str) -> RunControl:
+        return RunControl.model_validate(ledger.view(run_id))
+
+    @routes.post('/runs/{run_id}/preflight', dependencies=write)
+    def preflight(run_id: str, body: PreflightInput) -> RunControl:
+        if runtime is None:
+            raise HTTPException(403, 'Trusted preflight is unavailable')
+        run = ledger.view(run_id)
+        if run['revision'] != body.expected_revision or run['state'] not in ('DRAFT', 'PREFLIGHT', 'READY'):
+            raise HTTPException(409, 'Stale revision or invalid preflight state')
+        result = runtime.preflight(run)
+        updated = ledger.preflight(run_id, expected_revision=body.expected_revision,
+                                   report_ref=result.report_ref, passed=result.passed)
+        return RunControl.model_validate(updated)
+
+    @routes.post('/runs/{run_id}/commands', dependencies=write)
+    def command(run_id: str, body: CommandInput) -> RunControl:
+        command = body.model_dump()
+        command.update(actor='local-operator', checkpoint_verified=body.action == 'resume')
+        receipt = ledger.command_receipt(run_id, **command)
+        if receipt is not None:
+            return RunControl.model_validate(receipt)
+        if body.action in ('start', 'resume'):
+            if runtime is None or runtime.authorize(body.action, ledger.view(run_id)) is not True:
+                raise HTTPException(403, 'Trusted runtime approval is required')
+        return RunControl.model_validate(ledger.command(run_id, **command))
+
+    @routes.patch('/runs/{run_id}/scheduler', dependencies=write)
+    def scheduler(run_id: str, body: SchedulerInput) -> RunControl:
+        return RunControl.model_validate(ledger.adjust_scheduler(run_id, **body.model_dump()))
+
+    @routes.get('/runs/{run_id}/jobs')
+    def jobs(run_id: str, after: NameCursor = '', limit: PageLimit = 100) -> Page[Job]:
+        records = ledger.jobs(run_id, after=after, limit=limit + 1)
+        return Page(items=[Job.model_validate(row) for row in records[:limit]],
+                    next_cursor=records[limit - 1]['id'] if len(records) > limit else None)
+
+    @routes.get('/runs/{run_id}/audit')
+    def audit(run_id: str, after: EventCursor = 0, limit: PageLimit = 100) -> Page[AuditEvent]:
+        records = ledger.events(run_id, after=after, limit=limit + 1)
+        return Page(items=[_audit_view(row) for row in records[:limit]],
+                    next_cursor=records[limit - 1]['seq'] if len(records) > limit else None)
+
+    @routes.get('/runs/{run_id}/events', response_class=Response)
+    def events(run_id: str, after: EventCursor = 0,
+               last_event_id: Annotated[str | None, Header()] = None) -> Response:
+        records = ledger.events(run_id, after=max(after, _last_event_id(last_event_id)))
+        fragments = ['retry: 1500\n\n']
+        for row in records:
+            public = _audit_view(row)
+            fragments.append(f'id: {public.seq}\nevent: run-event\ndata: {public.model_dump_json()}\n\n')
+        if not records:
+            fragments.append(': idle\n\n')
+        return Response(''.join(fragments), media_type='text/event-stream')
+
+    @routes.get('/runs/{run_id}/metrics')
+    def metrics(run_id: str, window: Window = 'run') -> Page[Metric]:
+        ledger.view(run_id)
+        return Page(items=[])
+
+    @routes.get('/runs/{run_id}/artifacts')
+    @routes.get('/runs/{run_id}/evolution')
+    def run_records(run_id: str) -> Page[Record]:
+        ledger.view(run_id)
+        return Page(items=[])
+
+    @routes.get('/benchmarks')
+    @routes.get('/capabilities')
+    @routes.get('/profiles')
+    def records() -> Page[Record]:
+        return Page(items=[])
+
+    app.include_router(routes)
+    if web_directory is not None:
+        app.mount('/', StaticFiles(directory=web_directory, html=True), name='web')
+    return app
