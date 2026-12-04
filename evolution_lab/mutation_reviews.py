@@ -16,7 +16,7 @@ from pathlib import Path
 import sqlite3
 
 from .evaluation import Split
-from .evidence import EvidenceOutcome, MutationState, SplitReport, review_mutation
+from .evidence import EvidenceOutcome, MutationReview, MutationState, SplitReport, review_mutation
 from .run_manifest import SHA256
 
 
@@ -216,6 +216,29 @@ class MutationReviewStore:
             row = self._get(db, review_id)
             self._check_integrity(row)
             return _receipt(row)
+
+    def publish_review(self, review: MutationReview) -> ReviewReceipt:
+        """Publish the exact completed comparison, allowing interrupted publication to resume."""
+        if type(review) is not MutationReview or review.holdout is None:
+            raise ReviewError('completed independent review required')
+        try:
+            if review_mutation(review.training, review.holdout) != review:
+                raise ReviewError('invalid combined review')
+        except ValueError as error:
+            raise ReviewError(str(error)) from error
+        expected_digest = _digest(_serialize(review.holdout, Split.LOCKED_HOLDOUT))
+        submitted = self.submit_training(review.training)
+        current = self.operator_review(submitted.id)
+        if current.state is ReviewState.TRAIN_RECORDED:
+            try:
+                return self.seal_holdout(review.training, review.holdout, expected_revision=current.revision)
+            except ReviewError:
+                current = self.operator_review(submitted.id)
+                if current.holdout_sha256 is None:
+                    raise
+        if current.holdout_sha256 != expected_digest:
+            raise ReviewError('stored review has different protected evidence')
+        return current
 
     def operator_reviews(self, child_sha256: str, *, after: str = '', limit: int = 100) -> tuple[ReviewReceipt, ...]:
         if (type(child_sha256) is not str or SHA256.fullmatch(child_sha256) is None

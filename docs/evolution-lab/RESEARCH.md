@@ -14,6 +14,8 @@ Costs are reported from complete measured pairs. Wall time, prompt tokens, compl
 
 `MutationReviewStore` persists the exact training report and seals an independently produced holdout report after a screened training gain. An operator can then record an approval only after a verified gain, or retain a declined decision with a reason. Revision checks and report digests protect the recorded decision. A repeated training submission returns the same receipt before and after the closed review. Training export returns only the initial report. The store records a human decision without activating a candidate or updating the training archive.
 
+`StagedProtocol` pins the same parent, child and policy across regression, fresh training, repetitions and locked holdout. The trusted `StagedAssessment` accepts digests for static and smoke checks, rejects failed screening or regressions, and requires complete paired trials and a repeated improvement before accepting a holdout report. The learner-facing training projection stays identical after holdout assessment. The completed review can be persisted or retried with the same evidence; a human approval remains a separate operation.
+
 ## Experience mining
 
 `mine_experience()` reads immutable, approved training traces. The trusted recorder supplies a trace SHA-256, monotone event IDs, typed tool metadata and measured durations. It identifies consecutive reads of the same versioned subject, repeated error classes, recurring successful tool sequences and equivalent Python AST fingerprints. The recorder can hash the file identity and version as the subject ID. The AST helper parses bounded source from approved training traces without executing it.
