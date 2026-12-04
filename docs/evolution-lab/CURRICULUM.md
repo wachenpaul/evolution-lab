@@ -1,0 +1,30 @@
+# Curriculum, benchmark review and capability provenance
+
+## Curriculum and anchor
+
+`CurriculumSuite` binds each eligible case to a suite digest, a case digest, a capability and a difficulty. Validation cases require an explicit release digest from the trusted benchmark service. The learning input accepts training and released validation while the holdout store stays behind the verifier boundary. The caller supplies authoritative `Evaluation` objects from that service. `CurriculumEvidence` checks that the scores and verdicts agree with the recorded checks.
+
+Anchor results report separately from fresh-case advancement. The anchor digest remains comparable across suite versions when the pinned anchor contents and metadata agree. Duplicate cases and results fail closed. Invalid observations stay out of promotion denominators. Each frontier assessment covers one capability and level. The initial software policy requests eight distinct valid fresh cases, advances difficulty at an 85% pass rate and recommends subskill practice at 50% or less. These defaults await calibration with independent pilot data. A frontier recommendation can change curriculum difficulty within its policy ceiling.
+
+`allocate_budget()` apportions a trusted integer resource budget across pools and across primary domains. Initial pool weights are 20% regression, 50% frontier, 20% exploration and 10% stretch. Domain weights are 30% software engineering, 25% long horizon, 20% browser, 15% visual and 10% cross-environment. Until the visual mode passes its own gate, its share is redistributed proportionally. `remaining_budget()` charges each unit once to the total and checks both margins. Production admission and atomic reservation remain with the control ledger.
+
+## Benchmark factory
+
+`BenchmarkFactory` keeps drafts in a single trusted operator's in-memory review queue. Independent validation binds the draft specification to reference, verifier and report digests. It requires a passing reference, rejection of every included negative case and a recorded verifier review. Draft records retain failed validation attempts. A separate manual decision pins the exact validated report. An approved record becomes eligible for subsequent suite construction. Rejected drafts and duplicate family versions cannot be resubmitted as the same version.
+
+The operator boundary authenticates the author, validator and manual reviewer identities. The trusted evaluation service verifies referenced report contents. Persistent storage, audit, and live integration with the suite publisher remain separate work.
+
+## Capability catalog and comparison design
+
+`CapabilityGraph` indexes reviewed immutable skill, tool, knowledge and library manifests by name and version. Entries pin their bodies, tests, reviews, introduction snapshots and policy. The graph validates dependencies, rejects policy drift and cycles, and produces a reproducible fingerprint and JSON export. Discovery exposes metadata. Code activation and artifact access stay with the trusted runtime and human approval path.
+
+Usage accepts released training results linked to run, case and graph. The report counts observed invocations and case outcomes. It carries no claim about the capability's causal effect. `ExperimentMemory` preserves cited training findings, inherited capability references, and reviewed hypothesis decisions with their own provenance. `comparable_arms()` checks equal pinned run conditions across Vanilla-compatible, Experience-only, Curriculum-only and Full research designs while allowing the candidate under comparison to differ. Pilot runs, causal evaluation, persistent memory and GPU-hour-normalized reporting require further integration and validation.
+
+## Local checks
+
+```bash
+python -m unittest discover -s tests_evolution_lab -p test_curriculum.py -v
+python -m unittest discover -s tests_evolution_lab -p test_capabilities.py -v
+```
+
+These deterministic checks cover simulated learning progression, budget accounting, quarantine and review, graph integrity and exports, and matched comparison manifests. P7 and P8 acceptance remain open for controlled runs and application integration.
