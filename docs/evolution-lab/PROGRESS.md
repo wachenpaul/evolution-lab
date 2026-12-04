@@ -38,6 +38,11 @@
 - [x] Added seven regressions covering wall-clock rollback and clock callback failure, schema-1 migration, read transactions alongside an active SQLite writer, verified stop during a clock fault, and an overrun reported during stop.
 - [x] `python -m unittest discover -s tests_evolution_lab -p test_control.py -v` passed all 32 ledger tests. Target monotonic timers, supervisor cleanup and isolation remain open.
 
+## P1 provider protocol
+
+- [x] Added a bounded, typed SSE decoder for single-choice OpenAI-compatible responses. It checks response identity, terminal reason, usage and completion, and validates structured tool calls before releasing them as data. It does not authorize or execute tools.
+- [x] `python -m unittest discover -s tests_evolution_lab -p test_provider_protocol.py -v` passed all 10 decoder tests. Target Qwen4 compatibility and hard transport cancellation remain open.
+
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
