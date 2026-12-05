@@ -85,7 +85,9 @@ class WorkspaceExportTests(unittest.TestCase):
 
         def mutate_after_read(descriptor, buffer_size):
             result = read(descriptor, buffer_size)
-            path.write_bytes(b'34')
+            # A different size: a same-size rewrite within one coarse kernel timestamp tick leaves the
+            # metadata unchanged, and the capture detects changes through metadata only.
+            path.write_bytes(b'345')
             return result
 
         with patch('evolution_lab.workspace_export.os.read', side_effect=mutate_after_read):

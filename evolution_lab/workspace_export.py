@@ -51,6 +51,8 @@ def _mount_id(descriptor: int) -> int:
 
 
 def _signature(info: os.stat_result) -> tuple:
+    # Defence in depth only: a same-size rewrite within one coarse kernel timestamp tick keeps this
+    # signature. Captures run after the container has exited, which ends every writer.
     return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
