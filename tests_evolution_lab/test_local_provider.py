@@ -4,13 +4,17 @@ import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from evolution_lab.__main__ import main
 from evolution_lab.agent_fixture_job import AgentFixtureJob, execute_agent_fixture_job
 from evolution_lab.benchmarks import CaseRequest, Difficulty, Family, generate_case
+from evolution_lab.coding_proposal import ProposalPlan
 from evolution_lab.control import ControlLedger
 from evolution_lab.evaluation import Split, Verdict
 from evolution_lab.fixture_agent import AgentBudget, AgentOutcome, evaluate_fixture
@@ -94,6 +98,15 @@ class MockHandler(BaseHTTPRequestHandler):
                 ]}, 'finish_reason': 'tool_calls'}]}))
                 self.wfile.write(b'data: [DONE]\n\n')
                 return
+            if mode == 'coding_proposal':
+                arguments = json.dumps({'source': 'def invoice(example):\n    return 0\n'})
+                self.wfile.write(sse({'model': MODEL, 'choices': [{'index': 0, 'delta': {'tool_calls': [
+                    {'index': 0, 'id': 'proposal', 'type': 'function',
+                     'function': {'name': 'submit_source', 'arguments': arguments}}
+                ]}, 'finish_reason': 'tool_calls'}]}))
+                self.wfile.write(sse({'choices': [], 'usage': {'prompt_tokens': 8, 'completion_tokens': 12}}))
+                self.wfile.write(b'data: [DONE]\n\n')
+                return
             if mode == 'fixture_agent':
                 if count == 1:
                     task = json.loads(json.loads(body)['messages'][1]['content'])
@@ -150,6 +163,36 @@ class LocalProviderTests(unittest.TestCase):
 
     def provider(self, **kwargs):
         return LocalProvider(self.url, **({'timeout': .5, 'retry_delay': 0} | kwargs))
+
+    def test_local_stream_quarantines_only_a_reviewable_coding_proposal(self):
+        self.server.mode = 'coding_proposal'
+        plan = ProposalPlan(Family.INVOICE_CALCULATOR, MODEL, 42, 100, 50, self.url)
+        manifest = RunManifest('1' * 40, '1' * 64, '2' * 64, '3' * 64, plan.sha256, '4' * 64,
+                               '5' * 64, plan.seed, AdmissionBudget(100, 1, 1, 60))
+        with TemporaryDirectory() as work:
+            db = Path(work) / 'ledger.db'
+            source = Path(work) / 'review.py'
+            ledger = ControlLedger(db)
+            view = ledger.create('run', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=60)
+            approved = '6' * 64
+            view = ledger.preflight('run', expected_revision=view['revision'], report_ref=approved, passed=True)
+            ledger.command('run', action='start', command_id='start', actor='reviewer',
+                           expected_revision=view['revision'], reason='Approved synthetic available tool')
+            args = ['propose-coding-source', '--family', 'invoice-calculator', '--model', MODEL, '--url', self.url,
+                    '--tokens', '100', '--completion-limit', '50', '--db', str(db), '--run', 'run', '--output', str(source)]
+            with redirect_stderr(StringIO()):
+                self.assertEqual(main(args), 2)
+                self.assertEqual(main(args + ['--confirm-proposal', '--url', 'http://127.0.0.1:12345/v1']), 2)
+            self.assertEqual(self.server.requests, [])
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(main(args + ['--confirm-proposal']), 0)
+            self.assertEqual(json.loads(output.getvalue())['outcome'], 'quarantined')
+            self.assertEqual(ledger.jobs('run')[0]['tokens_used'], 20)
+            self.assertEqual(source.read_bytes(), b'def invoice(example):\n    return 0\n')
+            self.assertEqual(ledger.view('run')['state'], 'COMPLETED')
+        request, = self.server.requests
+        self.assertEqual([tool['function']['name'] for tool in request[1]['tools']], ['submit_source'])
+        self.assertNotIn('locked_holdout', str(request))
 
     def test_synthetic_agent_loop_uses_typed_transport_and_independent_verifier(self):
         self.server.mode = 'fixture_agent'

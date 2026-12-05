@@ -23,13 +23,16 @@ from evolution_lab.capability_pilot import CapabilityPilotOutcome, Operation, PI
 from evolution_lab.coding_image import prepare_coding_context
 from evolution_lab.coding_fixtures import generate_coding_case
 from evolution_lab.coding_job import CodingJob, CodingOutcome, FAMILIES, execute_coding_job, training_coding_job
+from evolution_lab.coding_proposal import ProposalOutcome, ProposalPlan, propose_coding_source
 from evolution_lab.control import ControlLedger
 from evolution_lab.docker_backend import LocalDockerBackend, _run_command
 from evolution_lab.evaluation import Split
 from evolution_lab.evidence import AssessmentPlan, ComparisonPolicy, EvidenceOutcome, Screen, compare_assessment
 from evolution_lab.fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from evolution_lab.ledger_fixture import run_ledger_fixture
+from evolution_lab.local_provider import InferenceResult, ProviderStatus
 from evolution_lab.mutation_reviews import MutationReviewStore, ReviewError
+from evolution_lab.provider_protocol import ChatResponse, FinishReason, TokenUsage, ToolCall
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage, prepare_fixture
 from evolution_lab.sandbox_lifecycle import FixtureHostApproval, FixtureLifecycleOutcome
@@ -115,9 +118,34 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
                 self.assertEqual(self.archive.replay_training(family), ())
 
     def test_native_coding_candidate_failure_stays_in_protected_archive(self):
+        proposal = ProposalPlan(Family.INVOICE_CALCULATOR, 'fixture-model', 42, 100, 50)
+        manifest = RunManifest(_DGM, '0' * 64, '0' * 64, '0' * 64, proposal.sha256, '1' * 64, '2' * 64,
+                               proposal.seed, AdmissionBudget(100, 1, 1, 45))
+        run = self.ledger.create('draft', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=45)
+        approval = '3' * 64
+        run = self.ledger.preflight('draft', expected_revision=run['revision'], report_ref=approval, passed=True)
+        self.ledger.command('draft', action='start', command_id='fixture-start', actor='software-fixture',
+                            reason='Approve one mock coding proposal', expected_revision=run['revision'])
+
+        class FixtureProvider:
+            def complete(self_, request, *, deadline, cancellation):
+                source = 'def tags(values):\n    return []\n\ndef invoice(example):\n    return 0\n'
+                call = ToolCall('draft-choice', 'submit_source', json.dumps({'source': source}))
+                answer = ChatResponse('', '', '', (call,), FinishReason.TOOL_CALLS, TokenUsage(20, 20, 40), request.model, 'answer')
+                return InferenceResult(ProviderStatus.COMPLETED, 1, answer)
+
+        result = propose_coding_source(self.ledger, 'draft', manifest, proposal, approval, FixtureProvider())
+        self.assertEqual(result.outcome, ProposalOutcome.QUARANTINED)
+        self.assertEqual(self.archive.artifacts('draft'), ())
+        run = self.ledger.view('draft')
+        self.ledger.command('draft', action='complete', command_id='draft-complete', actor='software-fixture',
+                            confirmed=True, reason='Draft held for review', expected_revision=run['revision'])
         candidate = self.work / 'reviewed.py'
-        candidate.write_text('def tags(values):\n    return []\n\ndef invoice(example):\n    return 0\n', encoding='ascii')
-        source_sha = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        result.write_private_source(candidate)
+        expected = b'def tags(values):\n    return []\n\ndef invoice(example):\n    return 0\n'
+        self.assertEqual(candidate.read_bytes(), expected)
+        source_sha = hashlib.sha256(expected).hexdigest()
+        self.assertEqual(result.source_sha256, source_sha)
         image = self.build('reviewed-coding', lambda path: prepare_coding_context(path, source=candidate,
                                                                                 expected_sha256=source_sha))
         case = generate_coding_case(Family.INVOICE_CALCULATOR, Difficulty.L3, 73, Split.LOCKED_HOLDOUT)

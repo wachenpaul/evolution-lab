@@ -86,6 +86,19 @@ def _parser():
     coding_pin.add_argument('--image-id', required=True)
     coding_pin.add_argument('--family', choices=FAMILIES, required=True)
     coding_pin.add_argument('--candidate-sha256')
+    for command in ('coding-proposal-spec', 'propose-coding-source'):
+        proposal = commands.add_parser(command, help='plan or request one reviewed local coding proposal')
+        proposal.add_argument('--family', choices=FAMILIES, required=True)
+        proposal.add_argument('--model', required=True)
+        proposal.add_argument('--url', required=True)
+        proposal.add_argument('--seed', type=int, default=42)
+        proposal.add_argument('--tokens', type=int, default=2048)
+        proposal.add_argument('--completion-limit', type=int, default=1024)
+        if command == 'propose-coding-source':
+            proposal.add_argument('--db', type=Path, required=True)
+            proposal.add_argument('--run', required=True)
+            proposal.add_argument('--output', type=Path, required=True)
+            proposal.add_argument('--confirm-proposal', action='store_true')
     fixture_spec = commands.add_parser('snapshot-fixture-spec', help='print one fixture specification for a pinned image')
     fixture_spec.add_argument('--image-id', required=True)
     batch_spec = commands.add_parser('snapshot-batch-spec', help='print the fixed snapshot batch specification')
@@ -255,9 +268,53 @@ def _serve(args):
     return 0
 
 
+def _read_pinned_manifest(record):
+    from .run_manifest import AdmissionBudget, RunManifest
+
+    fields = dict(record)
+    version = fields.pop('schema_version', None)
+    if type(version) is not int or version != 1:
+        raise ValueError('Invalid approved run manifest schema')
+    try:
+        fields['budget'] = AdmissionBudget(**fields['budget'])
+        return RunManifest(**fields)
+    except (TypeError, KeyError):
+        raise ValueError('Invalid approved run manifest') from None
+
+
+def _prepare_coding_proposal(args):
+    from .benchmarks import Family
+    from .coding_proposal import ProposalOutcome, ProposalPlan, propose_coding_source
+    from .local_provider import LocalProvider
+
+    plan = ProposalPlan(Family(args.family), args.model, args.seed, args.tokens, args.completion_limit, args.url)
+    if args.command == 'coding-proposal-spec':
+        _write(plan.specification())
+        return 0
+    if not args.confirm_proposal:
+        raise ValueError('A model request requires --confirm-proposal')
+    if os.path.lexists(args.output) or not args.output.parent.is_dir():
+        raise ValueError('Private proposal output requires a fresh path in an existing directory')
+    if not args.db.is_file():
+        raise ValueError('Existing approved run ledger required')
+    ledger = ControlLedger(args.db)
+    run = ledger.view(args.run)
+    manifest = _read_pinned_manifest(run['manifest'])
+    provider = LocalProvider(plan.endpoint, max_attempts=1, api_key=os.environ.get('EVOLUTION_LAB_LOCAL_API_KEY'))
+    result = propose_coding_source(ledger, args.run, manifest, plan, run['preflight_ref'], provider)
+    if result.outcome is ProposalOutcome.QUARANTINED:
+        result.write_private_source(args.output)
+    if result.outcome is not ProposalOutcome.RECOVERY_REQUIRED:
+        run = ledger.view(args.run)
+        if run['state'] == 'RUNNING':
+            run = ledger.command(args.run, command_id='coding-proposal-complete', actor='coding-proposal', action='complete',
+                                 expected_revision=run['revision'], confirmed=True, reason='Bounded model request settled')
+    _write({'run_id': args.run, 'outcome': result.outcome.value, 'source_sha256': result.source_sha256})
+    return 0 if result.outcome is ProposalOutcome.QUARANTINED else 3
+
+
 def _execute_approved_fixture(args):
     from .docker_backend import LocalDockerBackend
-    from .run_manifest import AdmissionBudget, RunManifest
     from .sandbox import PinnedSandboxImage
     from .sandbox_lifecycle import FixtureHostApproval
 
@@ -267,7 +324,7 @@ def _execute_approved_fixture(args):
         raise ValueError('Existing approved run ledger required')
     ledger = ControlLedger(args.db)
     run = ledger.view(args.run)
-    manifest = dict(run['manifest'])
+    pinned = _read_pinned_manifest(run['manifest'])
     image = PinnedSandboxImage(args.image_id)
     slots = 1
     if args.command == 'execute-capability-fixture':
@@ -289,13 +346,8 @@ def _execute_approved_fixture(args):
         from .snapshot_job import execute_snapshot_job
         job = reference_job()
         candidate, steps, execute = CANDIDATE_SHA256, 1, execute_snapshot_job
-    if manifest.pop('schema_version', None) != 1 or manifest.get('candidate_sha256') != candidate:
+    if pinned.candidate_sha256 != candidate:
         raise ValueError('Run manifest does not approve the selected fixture')
-    try:
-        manifest['budget'] = AdmissionBudget(**manifest['budget'])
-        pinned = RunManifest(**manifest)
-    except (TypeError, KeyError):
-        raise ValueError('Invalid approved fixture manifest') from None
     approval = FixtureHostApproval(image, pinned.policy_sha256, run['preflight_ref'])
     if (run['state'] != 'RUNNING' or job.fingerprint(approval.image) != pinned.benchmark_suite_sha256
             or pinned.budget.max_jobs != slots or pinned.budget.step_limit != steps):
@@ -356,6 +408,8 @@ def main(argv=None):
             from .coding_image import prepare_coding_context
             _write(prepare_coding_context(args.context, source=args.candidate_source, expected_sha256=args.candidate_sha256))
             return 0
+        if args.command in ('coding-proposal-spec', 'propose-coding-source'):
+            return _prepare_coding_proposal(args)
         if args.command == 'coding-fixture-spec':
             from .coding_job import coding_spec, training_coding_job
             from .sandbox import PinnedSandboxImage
