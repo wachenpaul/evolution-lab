@@ -1,0 +1,3 @@
+{"id": "regex-engine", "title": "Backtracking regex engine with Python re semantics", "domain": "coding",
+ "split": "train", "summary": "Finish a pure-Python backtracking regex engine that matches Python's re exactly for a specified subset.",
+ "case_timeout": 20, "timeout": 1500}

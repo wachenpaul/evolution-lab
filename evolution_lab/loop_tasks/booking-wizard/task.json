@@ -1,0 +1,3 @@
+{"id": "booking-wizard", "title": "Multi-step booking wizard automation", "domain": "browser", "split": "train",
+ "summary": "Write a Playwright script that logs in and makes a list of bookings through a JS wizard with races and validation.",
+ "case_timeout": 130, "timeout": 5400}

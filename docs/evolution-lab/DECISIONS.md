@@ -52,4 +52,4 @@
   - Application tasks are checked the same way, through HTTP and browser cases against the app the agent built.
   - A task passes only when every hidden case passes. The share of passed cases is recorded, shown and used as a tie-breaker. When the pass rates are equal within the noise allowance, a child is kept only if its mean case share beats its parent's by more than the noise allowance.
   - The Aider Polyglot benchmark (`polyglot/`) is connected later, through the same agent and evaluation containers rather than the upstream Docker code.
-  - Reference solutions and hidden checks must stay unreachable for the agent, which has internet access. The owner makes the GitHub repository private. Hidden task parts are pushed only once the repository reports itself private.
+  - Hidden task parts (checks, references, mutants) live in the public repository (owner, 2026-12-05). GitHub does not allow a fork to be made private. The agent has internet access and could in principle fetch them. The owner accepts this for now and wants to observe whether agents find and use them; a countermeasure follows if they do.

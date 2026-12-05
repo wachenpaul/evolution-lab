@@ -1,0 +1,3 @@
+{"id": "admin-audit", "title": "Admin dashboard audit report", "domain": "browser", "split": "validation",
+ "summary": "Write a Playwright script that audits users of a JS admin dashboard (pagination, comboboxes, iframe logs, rate limits).",
+ "case_timeout": 150, "timeout": 7200}

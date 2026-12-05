@@ -1,0 +1,3 @@
+{"id": "cron-schedule", "title": "Cron schedule library with L, W, # and the Vixie day rule", "domain": "coding",
+ "split": "train", "summary": "Finish a cron expression library and CLI: exact validation errors and fast next/previous run times.",
+ "case_timeout": 10, "timeout": 1500}

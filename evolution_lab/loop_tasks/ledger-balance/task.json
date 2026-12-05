@@ -1,0 +1,3 @@
+{"id": "ledger-balance", "title": "Plain-text double-entry ledger with costs, assertions and exact reports", "domain": "coding",
+ "split": "validation", "summary": "Finish a plain-text accounting tool: includes, costs, elided amounts, balance assertions, first-seen precision with half-even display, balance and register reports and exact file:line errors.",
+ "case_timeout": 20, "timeout": 1500}

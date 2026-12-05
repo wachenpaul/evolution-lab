@@ -1,0 +1,426 @@
+{
+ "products": [
+  {
+   "sku": "NW-23816",
+   "name": "Orbit Monitor Kid's",
+   "brand": "Fjällräven",
+   "category": "Outdoor",
+   "locale": "fr-FR",
+   "currency": "EUR",
+   "price_cents": 9223984,
+   "list_price_cents": null,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [],
+   "specs": [
+    [
+     "Care instructions",
+     "Hand wash only, do not tumble dry"
+    ],
+    [
+     "Model year",
+     "2024"
+    ],
+    [
+     "Country of origin",
+     "Côte d'Ivoire"
+    ],
+    [
+     "Noise level",
+     "49 dB(A)"
+    ],
+    [
+     "Material",
+     "Aluminium"
+    ],
+    [
+     "Certifications",
+     "UL, FCC, CE"
+    ],
+    [
+     "Warranty",
+     "36 months"
+    ],
+    [
+     "Coverage area",
+     "27 m²"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-95455",
+   "name": "Orbit Blender 2000",
+   "brand": "大和",
+   "category": "Lighting",
+   "locale": "fr-FR",
+   "currency": "EUR",
+   "price_cents": 56942,
+   "list_price_cents": null,
+   "availability": "preorder",
+   "stock_left": null,
+   "variants": [
+    {
+     "id": "v8990",
+     "label": "Red / 128 GB",
+     "price_cents": 56942,
+     "available": true
+    },
+    {
+     "id": "v2391",
+     "label": "Forest / 1 TB",
+     "price_cents": 64442,
+     "available": true
+    }
+   ],
+   "specs": [
+    [
+     "Wireless",
+     "No"
+    ],
+    [
+     "Noise level",
+     "30 dB(A)"
+    ],
+    [
+     "Material",
+     "Merino wool"
+    ],
+    [
+     "Battery",
+     "3400 mAh"
+    ],
+    [
+     "Coverage area",
+     "52 m²"
+    ],
+    [
+     "Power",
+     "31 W"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-94832",
+   "name": "Quartz Kettle",
+   "brand": "Müller & Söhne",
+   "category": "Footwear",
+   "locale": "pt-BR",
+   "currency": "BRL",
+   "price_cents": 1565,
+   "list_price_cents": 2265,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [
+    {
+     "id": "v3000",
+     "label": "Black / 128 GB",
+     "price_cents": 1565,
+     "available": false
+    },
+    {
+     "id": "v9701",
+     "label": "Blue / M",
+     "price_cents": 7565,
+     "available": true
+    },
+    {
+     "id": "v9182",
+     "label": "Forest / 1 TB",
+     "price_cents": 13565,
+     "available": true
+    },
+    {
+     "id": "v8593",
+     "label": "Forest / 128 GB",
+     "price_cents": 10565,
+     "available": false
+    }
+   ],
+   "specs": [
+    [
+     "Dimensions",
+     "32 × 20 × 33 cm"
+    ],
+    [
+     "Included",
+     "Charger, case"
+    ],
+    [
+     "Warranty",
+     "12 months"
+    ],
+    [
+     "Weight",
+     "0.4 kg"
+    ],
+    [
+     "Certifications",
+     "UL, FCC, CE"
+    ],
+    [
+     "Material",
+     "Aluminium"
+    ],
+    [
+     "Model year",
+     "2019"
+    ],
+    [
+     "Power",
+     "81 W"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-26240",
+   "name": "Ember Lamp \"Classic\"",
+   "brand": "大和",
+   "category": "Audio",
+   "locale": "en-CA",
+   "currency": "CAD",
+   "price_cents": 100,
+   "list_price_cents": null,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [],
+   "specs": [
+    [
+     "Warranty",
+     "36 months"
+    ],
+    [
+     "Wireless",
+     "No"
+    ],
+    [
+     "Included",
+     "Manual"
+    ],
+    [
+     "Noise level",
+     "33 dB(A)"
+    ],
+    [
+     "Model year",
+     "2025"
+    ],
+    [
+     "Country of origin",
+     "Côte d'Ivoire"
+    ],
+    [
+     "Material",
+     "Beech wood"
+    ],
+    [
+     "Care instructions",
+     "Hand wash only, do not tumble dry"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-75805",
+   "name": "Zenith Lamp Pro",
+   "brand": "Müller & Söhne",
+   "category": "Audio",
+   "locale": "pt-BR",
+   "currency": "BRL",
+   "price_cents": 26812,
+   "list_price_cents": null,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [
+    {
+     "id": "v2610",
+     "label": "Forest / S",
+     "price_cents": 26812,
+     "available": true
+    },
+    {
+     "id": "v1691",
+     "label": "Black / S",
+     "price_cents": 28812,
+     "available": false
+    },
+    {
+     "id": "v1252",
+     "label": "Blue / 2 L",
+     "price_cents": 27312,
+     "available": false
+    },
+    {
+     "id": "v6063",
+     "label": "Forest / 1 TB",
+     "price_cents": 31812,
+     "available": true
+    }
+   ],
+   "specs": [
+    [
+     "Country of origin",
+     "Côte d'Ivoire"
+    ],
+    [
+     "Coverage area",
+     "33 m²"
+    ],
+    [
+     "Included",
+     "Charger, case"
+    ],
+    [
+     "Wireless",
+     "Yes"
+    ],
+    [
+     "Power",
+     "89 W"
+    ],
+    [
+     "Material",
+     "Beech wood"
+    ],
+    [
+     "Weight",
+     "0.4 kg"
+    ],
+    [
+     "Care instructions",
+     "Hand wash only, do not tumble dry"
+    ],
+    [
+     "Model year",
+     "2022"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-61615",
+   "name": "Luna Monitor & Co",
+   "brand": "Fjällräven",
+   "category": "Networking & IT",
+   "locale": "en-CA",
+   "currency": "CAD",
+   "price_cents": 77500,
+   "list_price_cents": null,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [
+    {
+     "id": "v3830",
+     "label": "Blue / S",
+     "price_cents": 77500,
+     "available": true
+    },
+    {
+     "id": "v2141",
+     "label": "Sand / L",
+     "price_cents": 92500,
+     "available": true
+    },
+    {
+     "id": "v6132",
+     "label": "Blue / 1 TB",
+     "price_cents": 82500,
+     "available": true
+    }
+   ],
+   "specs": [
+    [
+     "Included",
+     "Manual"
+    ],
+    [
+     "Care instructions",
+     "Hand wash only, do not tumble dry"
+    ],
+    [
+     "Power",
+     "78 W"
+    ],
+    [
+     "Warranty",
+     "24 months"
+    ]
+   ]
+  },
+  {
+   "sku": "NW-39813",
+   "name": "Quartz Thermos Pro",
+   "brand": "O'Neil",
+   "category": "Networking & IT",
+   "locale": "de-DE",
+   "currency": "EUR",
+   "price_cents": 8053,
+   "list_price_cents": null,
+   "availability": "in_stock",
+   "stock_left": null,
+   "variants": [
+    {
+     "id": "v4730",
+     "label": "Blue / 1 TB",
+     "price_cents": 8053,
+     "available": false
+    },
+    {
+     "id": "v4841",
+     "label": "Black / L",
+     "price_cents": 28053,
+     "available": true
+    },
+    {
+     "id": "v5332",
+     "label": "Forest / 128 GB",
+     "price_cents": 8553,
+     "available": true
+    },
+    {
+     "id": "v8763",
+     "label": "Forest / XL",
+     "price_cents": 8753,
+     "available": true
+    }
+   ],
+   "specs": [
+    [
+     "Care instructions",
+     "Hand wash only, do not tumble dry"
+    ],
+    [
+     "Noise level",
+     "47 dB(A)"
+    ],
+    [
+     "Battery",
+     "3900 mAh"
+    ]
+   ]
+  }
+ ],
+ "mode": "button",
+ "page_size": 8,
+ "delay_ms": [
+  40,
+  300
+ ],
+ "fail_rate": 0.0,
+ "hide_oos_default": true,
+ "cookie": {
+  "times_ms": [],
+  "after_requests": []
+ },
+ "collapse_specs": 4,
+ "api_prefix": "api",
+ "nonce": "dev-nonce",
+ "seed": 866163381,
+ "decoys": false,
+ "skin": {
+  "classes": {},
+  "wrap": 0,
+  "shadow": [
+   "brand",
+   "stock"
+  ],
+  "shadow_depth": 1
+ }
+}

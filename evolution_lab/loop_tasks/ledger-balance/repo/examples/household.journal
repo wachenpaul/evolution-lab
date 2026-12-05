@@ -1,0 +1,10 @@
+; Household books. Run: python -m plainledger -f examples/household.journal balance
+2024-01-01 * Opening balances
+    Assets:Bank:Checking      2,500.00 USD
+    Equity:Opening
+
+include 2024/january.journal
+
+2024-01-31 Check the bank
+    Assets:Bank:Checking      0.00 USD = 2,312.40 USD
+    Equity:Opening

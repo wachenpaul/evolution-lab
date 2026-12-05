@@ -1,0 +1,4695 @@
+{
+ "seed": 3,
+ "nonce": "dev-nonce",
+ "api_prefix": "api",
+ "delay_ms": [
+  20,
+  120
+ ],
+ "as_of": "2026-03-01",
+ "tz_offset_min": 120,
+ "users": [
+  {
+   "id": "u-3ae97",
+   "name": "Noah Kowalski",
+   "username": "noah.kowalski25",
+   "email": "noah.kowalski25@corp.example.org",
+   "role": "admin",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2023-05-10T03:20:30Z",
+   "mfa": false,
+   "password_changed": "2023-05-12T03:20:30Z",
+   "keys": [
+    {
+     "id": "ak_3e47",
+     "name": "Data sync",
+     "status": "Revoked",
+     "created_at": "2025-03-24T09:45:42Z"
+    },
+    {
+     "id": "ak_9c09",
+     "name": "Zapier",
+     "status": "Revoked",
+     "created_at": "2025-11-16T13:14:21Z"
+    },
+    {
+     "id": "ak_a263",
+     "name": "Backup job",
+     "status": "Revoked",
+     "created_at": "2025-07-24T00:27:48Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2026-01-11T15:59:28Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.183.155"
+    },
+    {
+     "ts": "2025-06-15T15:11:30Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.78.43"
+    },
+    {
+     "ts": "2025-09-27T19:30:21Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.34.137"
+    },
+    {
+     "ts": "2026-01-28T09:23:23Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.212.199"
+    },
+    {
+     "ts": "2025-10-14T21:41:37Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.74.234"
+    },
+    {
+     "ts": "2025-06-06T03:32:33Z",
+     "actor": "noah.kowalski25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.8.105"
+    },
+    {
+     "ts": "2025-08-04T21:17:07Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-03-06T10:31:35Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2025-09-24T09:55:16Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-01-11T19:59:40Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-07-24T00:27:48Z",
+     "actor": "li.garca71",
+     "action": "api_key.created",
+     "detail": "Created API key ak_a263 (Backup job)"
+    },
+    {
+     "ts": "2025-08-03T11:18:03Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_a263"
+    },
+    {
+     "ts": "2025-11-16T13:14:21Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_9c09 (Zapier)"
+    },
+    {
+     "ts": "2025-12-03T07:29:52Z",
+     "actor": "omar.nguyen",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_9c09"
+    },
+    {
+     "ts": "2025-03-24T09:45:42Z",
+     "actor": "omar.nguyen",
+     "action": "api_key.created",
+     "detail": "Created API key ak_3e47 (Data sync)"
+    },
+    {
+     "ts": "2025-04-12T23:30:10Z",
+     "actor": "kenji.schmidt",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_3e47"
+    }
+   ]
+  },
+  {
+   "id": "u-fe8a7",
+   "name": "Noah Schmidt",
+   "username": "noah.schmidt",
+   "email": "noah.schmidt@mail.test",
+   "role": "admin",
+   "status": "suspended",
+   "last_login": "2026-02-09T03:53:01Z",
+   "created_at": "2023-08-24T21:51:12Z",
+   "mfa": true,
+   "password_changed": "2023-12-07T21:51:12Z",
+   "keys": [
+    {
+     "id": "ak_08a6",
+     "name": "Data sync",
+     "status": "Active",
+     "created_at": "2025-10-30T21:50:15Z"
+    },
+    {
+     "id": "ak_5509",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-12-27T12:06:39Z"
+    },
+    {
+     "id": "ak_d85e",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-11-11T14:28:55Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-22T12:40:26Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.82.149"
+    },
+    {
+     "ts": "2025-11-09T11:31:23Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.248.9"
+    },
+    {
+     "ts": "2025-07-23T21:19:42Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.155.22"
+    },
+    {
+     "ts": "2026-02-08T11:15:58Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.117.98"
+    },
+    {
+     "ts": "2025-06-14T01:34:39Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.127.101"
+    },
+    {
+     "ts": "2025-08-23T19:14:32Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.175.249"
+    },
+    {
+     "ts": "2025-08-07T17:10:09Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.11.108"
+    },
+    {
+     "ts": "2025-03-15T14:58:41Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.223.49"
+    },
+    {
+     "ts": "2026-02-24T14:10:58Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.55.24"
+    },
+    {
+     "ts": "2025-07-02T01:16:28Z",
+     "actor": "noah.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.173.88"
+    },
+    {
+     "ts": "2025-11-08T18:59:56Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-12-24T15:56:45Z",
+     "actor": "toms.tanaka55",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-01-29T06:13:26Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-12-22T20:35:47Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-05-05T15:55:30Z",
+     "actor": "noah.schmidt",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-11-11T14:28:55Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_d85e (Metrics export)"
+    },
+    {
+     "ts": "2025-12-27T12:06:39Z",
+     "actor": "kenji.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_5509 (Metrics export)"
+    },
+    {
+     "ts": "2025-10-30T21:50:15Z",
+     "actor": "noah.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_08a6 (Data sync)"
+    }
+   ]
+  },
+  {
+   "id": "u-e0127",
+   "name": "Élodie Nguyen",
+   "username": "lodie.nguyen26",
+   "email": "lodie.nguyen26@mail.test",
+   "role": "admin",
+   "status": "active",
+   "last_login": "2026-01-06T02:56:26Z",
+   "created_at": "2024-10-15T04:16:48Z",
+   "mfa": false,
+   "password_changed": "2025-07-18T04:16:48Z",
+   "keys": [
+    {
+     "id": "ak_749f",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-06-27T23:09:15Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-29T13:29:20Z",
+     "actor": "lodie.nguyen26",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.241.133"
+    },
+    {
+     "ts": "2025-06-22T18:50:29Z",
+     "actor": "lodie.nguyen26",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.19.146"
+    },
+    {
+     "ts": "2025-09-23T06:10:11Z",
+     "actor": "lodie.nguyen26",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.140.5"
+    },
+    {
+     "ts": "2026-01-30T08:25:38Z",
+     "actor": "lodie.nguyen26",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.88.123"
+    },
+    {
+     "ts": "2025-09-26T08:35:36Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-27T23:09:15Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.created",
+     "detail": "Created API key ak_749f (Metrics export)"
+    }
+   ]
+  },
+  {
+   "id": "u-3e32a",
+   "name": "Li García",
+   "username": "li.garca71",
+   "email": "li.garca71@corp.example.org",
+   "role": "admin",
+   "status": "active",
+   "last_login": "2025-12-31T15:57:55Z",
+   "created_at": "2022-11-26T21:17:18Z",
+   "mfa": true,
+   "password_changed": "2023-02-05T21:17:18Z",
+   "keys": [
+    {
+     "id": "ak_76bd",
+     "name": "CI deploy",
+     "status": "Revoked",
+     "created_at": "2025-07-20T05:01:47Z"
+    },
+    {
+     "id": "ak_a415",
+     "name": "CI deploy",
+     "status": "Active",
+     "created_at": "2026-02-28T10:19:50Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-10-23T20:42:31Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.162.80"
+    },
+    {
+     "ts": "2025-03-08T07:48:16Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.225.248"
+    },
+    {
+     "ts": "2025-04-03T07:51:40Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.22.77"
+    },
+    {
+     "ts": "2026-01-06T11:43:01Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.163.119"
+    },
+    {
+     "ts": "2025-08-03T08:40:49Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.231.61"
+    },
+    {
+     "ts": "2025-05-13T03:14:56Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.225.131"
+    },
+    {
+     "ts": "2025-07-23T00:27:27Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.17.191"
+    },
+    {
+     "ts": "2025-05-25T06:29:13Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.94.243"
+    },
+    {
+     "ts": "2025-12-22T15:49:11Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.109.146"
+    },
+    {
+     "ts": "2026-01-19T06:15:11Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.101.45"
+    },
+    {
+     "ts": "2025-09-14T14:03:17Z",
+     "actor": "li.garca71",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.27.109"
+    },
+    {
+     "ts": "2025-08-24T22:35:48Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-07-20T05:01:47Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.created",
+     "detail": "Created API key ak_76bd (CI deploy)"
+    },
+    {
+     "ts": "2025-07-31T07:41:50Z",
+     "actor": "toms.tanaka55",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_76bd"
+    },
+    {
+     "ts": "2026-02-28T10:19:50Z",
+     "actor": "li.garca71",
+     "action": "api_key.created",
+     "detail": "Created API key ak_a415 (CI deploy)"
+    }
+   ]
+  },
+  {
+   "id": "u-11f83",
+   "name": "Kenji Schmidt",
+   "username": "kenji.schmidt",
+   "email": "kenji.schmidt@corp.example.org",
+   "role": "admin",
+   "status": "active",
+   "last_login": "2025-12-31T05:35:38Z",
+   "created_at": "2022-12-23T22:57:50Z",
+   "mfa": false,
+   "password_changed": "2023-01-21T22:57:50Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2026-02-08T10:00:56Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.82.251"
+    },
+    {
+     "ts": "2025-08-17T12:41:44Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.87.27"
+    },
+    {
+     "ts": "2025-10-17T18:11:05Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.131.123"
+    },
+    {
+     "ts": "2025-04-02T15:36:39Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.19.218"
+    },
+    {
+     "ts": "2025-07-05T22:08:22Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.50.234"
+    },
+    {
+     "ts": "2025-11-15T18:24:29Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.236.45"
+    },
+    {
+     "ts": "2025-07-02T23:57:58Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.143.93"
+    },
+    {
+     "ts": "2025-12-22T14:19:51Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.204.127"
+    },
+    {
+     "ts": "2025-06-03T19:56:36Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.90.112"
+    },
+    {
+     "ts": "2025-08-20T13:39:11Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.64.148"
+    },
+    {
+     "ts": "2025-07-02T00:13:58Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.142.229"
+    },
+    {
+     "ts": "2025-07-14T05:38:33Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.162.236"
+    },
+    {
+     "ts": "2025-04-29T11:09:45Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.147.134"
+    },
+    {
+     "ts": "2025-08-10T03:31:35Z",
+     "actor": "kenji.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.126.239"
+    },
+    {
+     "ts": "2025-05-16T12:50:45Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-12-08T11:27:22Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2026-02-19T23:51:26Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-08-14T23:57:09Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-05-01T06:38:10Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-08-08T11:48:15Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    }
+   ]
+  },
+  {
+   "id": "u-98b24",
+   "name": "Ines Haddad",
+   "username": "ines.haddad19",
+   "email": "ines.haddad19@mail.test",
+   "role": "viewer",
+   "status": "active",
+   "last_login": "2026-01-12T21:40:48Z",
+   "created_at": "2023-09-15T23:08:59Z",
+   "mfa": true,
+   "password_changed": "2023-09-29T23:08:59Z",
+   "keys": [
+    {
+     "id": "ak_26b9",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-03-31T01:25:18Z"
+    },
+    {
+     "id": "ak_dcbb",
+     "name": "Data sync",
+     "status": "Active",
+     "created_at": "2025-04-26T11:00:37Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-05-24T01:22:13Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.183.61"
+    },
+    {
+     "ts": "2025-06-19T12:47:43Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.34.15"
+    },
+    {
+     "ts": "2025-11-18T20:55:27Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.50.203"
+    },
+    {
+     "ts": "2025-06-14T20:24:56Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.121.37"
+    },
+    {
+     "ts": "2026-02-05T01:46:53Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.82.21"
+    },
+    {
+     "ts": "2025-07-30T16:10:54Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.213.3"
+    },
+    {
+     "ts": "2025-11-27T13:54:24Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.178.32"
+    },
+    {
+     "ts": "2025-09-15T23:06:42Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.72.156"
+    },
+    {
+     "ts": "2025-09-18T00:10:56Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.223.152"
+    },
+    {
+     "ts": "2025-03-14T18:07:52Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.134.228"
+    },
+    {
+     "ts": "2025-07-30T08:57:35Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.144.142"
+    },
+    {
+     "ts": "2025-06-18T08:08:04Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.52.239"
+    },
+    {
+     "ts": "2025-11-01T11:28:12Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.63.54"
+    },
+    {
+     "ts": "2026-01-28T18:05:35Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.150.115"
+    },
+    {
+     "ts": "2025-07-08T21:51:51Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.144.228"
+    },
+    {
+     "ts": "2025-07-11T23:44:32Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.115.74"
+    },
+    {
+     "ts": "2025-12-18T01:44:58Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.62.35"
+    },
+    {
+     "ts": "2025-12-15T13:17:02Z",
+     "actor": "ines.haddad19",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.58.196"
+    },
+    {
+     "ts": "2025-08-10T17:49:33Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-08-05T06:31:45Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2026-01-16T13:23:24Z",
+     "actor": "toms.tanaka55",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-09-29T09:57:49Z",
+     "actor": "noah.kowalski25",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-07-11T04:39:25Z",
+     "actor": "li.garca71",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-03-31T01:25:18Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_26b9 (Metrics export)"
+    },
+    {
+     "ts": "2025-04-26T11:00:37Z",
+     "actor": "ines.haddad19",
+     "action": "api_key.created",
+     "detail": "Created API key ak_dcbb (Data sync)"
+    }
+   ]
+  },
+  {
+   "id": "u-3a16d",
+   "name": "Anna Nguyen",
+   "username": "anna.nguyen60",
+   "email": "anna.nguyen60@acme.example",
+   "role": "support",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2024-10-12T07:03:44Z",
+   "mfa": false,
+   "password_changed": "2024-11-26T07:03:44Z",
+   "keys": [
+    {
+     "id": "ak_0e92",
+     "name": "CI deploy",
+     "status": "Active",
+     "created_at": "2025-07-05T10:52:52Z"
+    },
+    {
+     "id": "ak_390d",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-12-10T04:24:52Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-08-09T00:14:10Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.86.179"
+    },
+    {
+     "ts": "2025-10-25T11:18:46Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.89.62"
+    },
+    {
+     "ts": "2025-12-24T15:33:52Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.129.41"
+    },
+    {
+     "ts": "2025-03-22T21:32:18Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.128.222"
+    },
+    {
+     "ts": "2025-08-30T12:24:39Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.237.75"
+    },
+    {
+     "ts": "2025-05-16T09:24:55Z",
+     "actor": "anna.nguyen60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.151.113"
+    },
+    {
+     "ts": "2025-11-21T22:23:05Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-03-27T21:11:38Z",
+     "actor": "noah.kowalski25",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-07-05T10:52:52Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_0e92 (CI deploy)"
+    },
+    {
+     "ts": "2025-12-10T04:24:52Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_390d (Metrics export)"
+    }
+   ]
+  },
+  {
+   "id": "u-77795",
+   "name": "Priya O'Brien",
+   "username": "priya.obrien7",
+   "email": "priya.obrien7@corp.example.org",
+   "role": "viewer",
+   "status": "suspended",
+   "last_login": "2026-01-28T06:46:45Z",
+   "created_at": "2023-06-14T14:06:52Z",
+   "mfa": true,
+   "password_changed": "2024-03-17T14:06:52Z",
+   "keys": [
+    {
+     "id": "ak_7926",
+     "name": "Nightly report",
+     "status": "Revoked",
+     "created_at": "2025-10-06T23:52:12Z"
+    },
+    {
+     "id": "ak_80d1",
+     "name": "Nightly report",
+     "status": "Revoked",
+     "created_at": "2025-10-08T19:24:07Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2026-01-30T01:02:45Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.132.248"
+    },
+    {
+     "ts": "2025-08-20T19:30:07Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.16.211"
+    },
+    {
+     "ts": "2025-12-28T08:36:41Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.73.196"
+    },
+    {
+     "ts": "2026-01-22T23:42:42Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.40.227"
+    },
+    {
+     "ts": "2025-06-14T13:30:45Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.11.23"
+    },
+    {
+     "ts": "2025-11-10T12:17:14Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.92.120"
+    },
+    {
+     "ts": "2025-06-04T02:19:58Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.226.96"
+    },
+    {
+     "ts": "2026-02-02T14:05:06Z",
+     "actor": "priya.obrien7",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.49.11"
+    },
+    {
+     "ts": "2025-10-06T23:52:12Z",
+     "actor": "kenji.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_7926 (Nightly report)"
+    },
+    {
+     "ts": "2025-10-22T14:46:27Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_7926"
+    },
+    {
+     "ts": "2025-10-08T19:24:07Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_80d1 (Nightly report)"
+    },
+    {
+     "ts": "2025-10-12T16:42:12Z",
+     "actor": "li.garca71",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_80d1"
+    }
+   ]
+  },
+  {
+   "id": "u-095ed",
+   "name": "Noah García",
+   "username": "noah.garca25",
+   "email": "noah.garca25@corp.example.org",
+   "role": "viewer",
+   "status": "active",
+   "last_login": null,
+   "created_at": "2025-01-06T06:51:17Z",
+   "mfa": false,
+   "password_changed": "2025-09-25T06:51:17Z",
+   "keys": [
+    {
+     "id": "ak_7320",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-04-14T14:23:23Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-10-16T22:44:29Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.44.96"
+    },
+    {
+     "ts": "2025-04-02T00:24:48Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.141.199"
+    },
+    {
+     "ts": "2025-09-18T20:38:07Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.229.160"
+    },
+    {
+     "ts": "2026-01-05T23:09:57Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.71.115"
+    },
+    {
+     "ts": "2025-04-30T13:32:47Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.189.208"
+    },
+    {
+     "ts": "2025-04-20T11:53:28Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.129.9"
+    },
+    {
+     "ts": "2026-02-12T17:31:44Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.205.213"
+    },
+    {
+     "ts": "2025-08-19T09:49:09Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.148.182"
+    },
+    {
+     "ts": "2025-12-30T01:42:09Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.190.195"
+    },
+    {
+     "ts": "2025-10-17T01:44:12Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.89.1"
+    },
+    {
+     "ts": "2025-12-29T16:15:35Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.61.32"
+    },
+    {
+     "ts": "2025-03-06T22:56:34Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.13.95"
+    },
+    {
+     "ts": "2025-08-24T02:46:41Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.205.144"
+    },
+    {
+     "ts": "2025-12-30T07:11:07Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.156.92"
+    },
+    {
+     "ts": "2025-08-16T12:09:01Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.168.225"
+    },
+    {
+     "ts": "2025-02-21T13:07:38Z",
+     "actor": "noah.garca25",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.245.32"
+    },
+    {
+     "ts": "2025-05-02T02:12:54Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-03-09T01:17:48Z",
+     "actor": "noah.kowalski25",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-04-14T14:23:23Z",
+     "actor": "noah.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_7320 (Metrics export)"
+    }
+   ]
+  },
+  {
+   "id": "u-54a88",
+   "name": "Tomás Tanaka",
+   "username": "toms.tanaka55",
+   "email": "toms.tanaka55@corp.example.org",
+   "role": "admin",
+   "status": "active",
+   "last_login": "2025-03-11T16:52:53Z",
+   "created_at": "2024-04-09T19:14:35Z",
+   "mfa": true,
+   "password_changed": "2024-08-16T19:14:35Z",
+   "keys": [
+    {
+     "id": "ak_678c",
+     "name": "Staging bot",
+     "status": "Revoked",
+     "created_at": "2025-08-29T00:41:50Z"
+    },
+    {
+     "id": "ak_a5bb",
+     "name": "Zapier",
+     "status": "Active",
+     "created_at": "2025-10-07T22:03:40Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-17T19:20:57Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.44.133"
+    },
+    {
+     "ts": "2025-05-22T00:13:28Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.138.37"
+    },
+    {
+     "ts": "2025-03-30T14:40:08Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.14.139"
+    },
+    {
+     "ts": "2025-02-18T11:34:54Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.188.133"
+    },
+    {
+     "ts": "2025-04-30T00:39:52Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.214.15"
+    },
+    {
+     "ts": "2025-12-12T01:01:15Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.68.231"
+    },
+    {
+     "ts": "2025-11-14T20:58:35Z",
+     "actor": "toms.tanaka55",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.35.48"
+    },
+    {
+     "ts": "2025-08-03T03:58:58Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2025-09-11T23:37:19Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-10-07T22:03:40Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.created",
+     "detail": "Created API key ak_a5bb (Zapier)"
+    },
+    {
+     "ts": "2025-08-29T00:41:50Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_678c (Staging bot)"
+    },
+    {
+     "ts": "2025-09-07T19:25:50Z",
+     "actor": "omar.nguyen",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_678c"
+    }
+   ]
+  },
+  {
+   "id": "u-a59e5",
+   "name": "Freya Müller",
+   "username": "freya.mller",
+   "email": "freya.mller@corp.example.org",
+   "role": "editor",
+   "status": "active",
+   "last_login": "2025-06-30T05:34:58Z",
+   "created_at": "2024-04-12T22:35:44Z",
+   "mfa": true,
+   "password_changed": "2024-08-21T22:35:44Z",
+   "keys": [
+    {
+     "id": "ak_cc43",
+     "name": "Data sync",
+     "status": "Revoked",
+     "created_at": "2025-06-03T15:37:10Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2026-02-22T11:46:23Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.73.83"
+    },
+    {
+     "ts": "2025-06-22T01:52:41Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.14.28"
+    },
+    {
+     "ts": "2025-06-25T05:25:52Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.31.107"
+    },
+    {
+     "ts": "2025-04-18T22:17:16Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.99.253"
+    },
+    {
+     "ts": "2026-02-28T20:03:32Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.80.22"
+    },
+    {
+     "ts": "2025-03-07T03:33:51Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.166.235"
+    },
+    {
+     "ts": "2026-01-16T17:08:52Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.91.130"
+    },
+    {
+     "ts": "2025-04-13T23:12:24Z",
+     "actor": "freya.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.200.145"
+    },
+    {
+     "ts": "2025-05-04T06:42:16Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-08-17T22:56:17Z",
+     "actor": "noah.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-10-10T20:06:47Z",
+     "actor": "noah.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2026-01-05T00:25:00Z",
+     "actor": "noah.kowalski25",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2026-01-01T05:51:09Z",
+     "actor": "li.garca71",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-06-03T15:37:10Z",
+     "actor": "freya.mller",
+     "action": "api_key.created",
+     "detail": "Created API key ak_cc43 (Data sync)"
+    },
+    {
+     "ts": "2025-06-05T18:37:10Z",
+     "actor": "noah.schmidt",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_cc43"
+    }
+   ]
+  },
+  {
+   "id": "u-9e4d4",
+   "name": "Kenji Haddad",
+   "username": "kenji.haddad",
+   "email": "kenji.haddad@corp.example.org",
+   "role": "support",
+   "status": "active",
+   "last_login": "2026-01-01T16:13:18Z",
+   "created_at": "2024-10-12T06:43:10Z",
+   "mfa": false,
+   "password_changed": "2025-08-05T06:43:10Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-08-30T20:38:56Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.236.14"
+    },
+    {
+     "ts": "2025-03-18T03:34:05Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.135.205"
+    },
+    {
+     "ts": "2025-11-30T20:30:13Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.159.78"
+    },
+    {
+     "ts": "2025-10-23T03:01:36Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.206.59"
+    },
+    {
+     "ts": "2025-08-26T09:21:37Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.26.162"
+    },
+    {
+     "ts": "2025-12-30T08:30:11Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.103.9"
+    },
+    {
+     "ts": "2025-05-16T06:50:47Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.179.87"
+    },
+    {
+     "ts": "2025-05-02T13:35:36Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.55.254"
+    },
+    {
+     "ts": "2025-09-20T15:19:37Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.145.35"
+    },
+    {
+     "ts": "2025-03-15T04:08:40Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.208.18"
+    },
+    {
+     "ts": "2025-02-19T02:27:39Z",
+     "actor": "kenji.haddad",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.91.173"
+    },
+    {
+     "ts": "2025-07-08T01:15:37Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-04-01T16:55:57Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-09-25T07:40:10Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    }
+   ]
+  },
+  {
+   "id": "u-3d62e",
+   "name": "Jonas Rossi",
+   "username": "jonas.rossi93",
+   "email": "jonas.rossi93@corp.example.org",
+   "role": "viewer",
+   "status": "suspended",
+   "last_login": "2026-01-30T20:47:23Z",
+   "created_at": "2024-04-23T06:08:25Z",
+   "mfa": true,
+   "password_changed": "2024-10-25T06:08:25Z",
+   "keys": [
+    {
+     "id": "ak_0e8a",
+     "name": "Backup job",
+     "status": "Active",
+     "created_at": "2025-09-01T06:40:35Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-02-18T14:12:11Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.151.129"
+    },
+    {
+     "ts": "2025-08-10T15:31:06Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.61.96"
+    },
+    {
+     "ts": "2025-10-03T06:12:45Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.168.82"
+    },
+    {
+     "ts": "2025-10-25T10:39:26Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.61.172"
+    },
+    {
+     "ts": "2025-10-21T08:30:41Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.166.15"
+    },
+    {
+     "ts": "2025-12-30T15:59:26Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.248.100"
+    },
+    {
+     "ts": "2025-02-25T18:03:51Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.52.120"
+    },
+    {
+     "ts": "2026-01-05T17:14:37Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.52.214"
+    },
+    {
+     "ts": "2025-06-23T10:44:05Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.200.189"
+    },
+    {
+     "ts": "2025-10-05T11:25:27Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.54.219"
+    },
+    {
+     "ts": "2026-01-07T13:08:15Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.89.178"
+    },
+    {
+     "ts": "2026-02-10T17:46:15Z",
+     "actor": "jonas.rossi93",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.198.149"
+    },
+    {
+     "ts": "2025-07-25T08:22:45Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-12-04T12:53:13Z",
+     "actor": "li.garca71",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-09-01T06:40:35Z",
+     "actor": "toms.tanaka55",
+     "action": "api_key.created",
+     "detail": "Created API key ak_0e8a (Backup job)"
+    }
+   ]
+  },
+  {
+   "id": "u-18250",
+   "name": "Lukas Tanaka",
+   "username": "lukas.tanaka1",
+   "email": "lukas.tanaka1@acme.example",
+   "role": "viewer",
+   "status": "suspended",
+   "last_login": "2026-01-21T23:46:40Z",
+   "created_at": "2023-09-05T21:15:57Z",
+   "mfa": true,
+   "password_changed": "2023-11-09T21:15:57Z",
+   "keys": [
+    {
+     "id": "ak_17ff",
+     "name": "Data sync",
+     "status": "Revoked",
+     "created_at": "2026-01-29T07:27:27Z"
+    },
+    {
+     "id": "ak_516a",
+     "name": "Mobile app",
+     "status": "Active",
+     "created_at": "2025-06-22T14:14:41Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-06-20T12:30:56Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.96.10"
+    },
+    {
+     "ts": "2025-06-14T05:07:26Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.33.118"
+    },
+    {
+     "ts": "2025-09-29T04:23:31Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.157.78"
+    },
+    {
+     "ts": "2025-05-05T10:05:17Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.25.96"
+    },
+    {
+     "ts": "2025-03-15T14:36:37Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.2.67"
+    },
+    {
+     "ts": "2025-07-01T20:27:30Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.244.104"
+    },
+    {
+     "ts": "2026-01-24T08:49:56Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.72.144"
+    },
+    {
+     "ts": "2026-01-17T10:05:17Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.134.219"
+    },
+    {
+     "ts": "2025-09-02T21:43:46Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.245.11"
+    },
+    {
+     "ts": "2025-09-28T02:04:11Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.26.69"
+    },
+    {
+     "ts": "2025-05-01T03:26:25Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.38.46"
+    },
+    {
+     "ts": "2025-03-21T13:27:32Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.229.149"
+    },
+    {
+     "ts": "2025-07-03T11:12:56Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.17.91"
+    },
+    {
+     "ts": "2025-11-08T13:08:18Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.205.201"
+    },
+    {
+     "ts": "2025-09-16T20:01:26Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.105.58"
+    },
+    {
+     "ts": "2025-02-21T20:33:45Z",
+     "actor": "lukas.tanaka1",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.24.41"
+    },
+    {
+     "ts": "2025-11-03T15:25:25Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-12-19T04:44:53Z",
+     "actor": "toms.tanaka55",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2025-03-03T08:18:47Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2026-01-29T07:27:27Z",
+     "actor": "lukas.tanaka1",
+     "action": "api_key.created",
+     "detail": "Created API key ak_17ff (Data sync)"
+    },
+    {
+     "ts": "2026-02-16T00:41:34Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_17ff"
+    },
+    {
+     "ts": "2025-06-22T14:14:41Z",
+     "actor": "lukas.tanaka1",
+     "action": "api_key.created",
+     "detail": "Created API key ak_516a (Mobile app)"
+    }
+   ]
+  },
+  {
+   "id": "u-829c9",
+   "name": "Jonas Tanaka",
+   "username": "jonas.tanaka",
+   "email": "jonas.tanaka@corp.example.org",
+   "role": "viewer",
+   "status": "suspended",
+   "last_login": "2025-02-21T05:19:02Z",
+   "created_at": "2023-07-20T08:48:13Z",
+   "mfa": true,
+   "password_changed": "2024-03-23T08:48:13Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-10-24T09:54:49Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.149.228"
+    },
+    {
+     "ts": "2025-10-08T21:35:44Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.181.61"
+    },
+    {
+     "ts": "2025-11-19T06:00:13Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.19.188"
+    },
+    {
+     "ts": "2026-02-25T14:47:03Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.248.191"
+    },
+    {
+     "ts": "2025-09-05T06:00:40Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.189.67"
+    },
+    {
+     "ts": "2025-06-18T10:23:23Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.40.180"
+    },
+    {
+     "ts": "2025-12-25T05:25:46Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.98.63"
+    },
+    {
+     "ts": "2025-10-10T19:41:10Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.250.41"
+    },
+    {
+     "ts": "2025-09-06T00:41:13Z",
+     "actor": "jonas.tanaka",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.173.139"
+    },
+    {
+     "ts": "2025-06-28T00:58:42Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to admin"
+    },
+    {
+     "ts": "2025-11-18T11:10:20Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-05-09T16:51:28Z",
+     "actor": "omar.nguyen",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-08-23T16:13:33Z",
+     "actor": "omar.nguyen",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    }
+   ]
+  },
+  {
+   "id": "u-a51ad",
+   "name": "Tomás Rossi",
+   "username": "toms.rossi95",
+   "email": "toms.rossi95@corp.example.org",
+   "role": "editor",
+   "status": "active",
+   "last_login": "2026-01-24T09:18:41Z",
+   "created_at": "2023-09-15T14:58:38Z",
+   "mfa": true,
+   "password_changed": "2024-02-20T14:58:38Z",
+   "keys": [
+    {
+     "id": "ak_6e1d",
+     "name": "Zapier",
+     "status": "Revoked",
+     "created_at": "2025-12-29T11:09:33Z"
+    },
+    {
+     "id": "ak_e937",
+     "name": "Nightly report",
+     "status": "Revoked",
+     "created_at": "2025-12-03T11:53:17Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-07-30T15:23:49Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.253.37"
+    },
+    {
+     "ts": "2025-07-02T20:32:23Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.107.207"
+    },
+    {
+     "ts": "2025-08-22T16:44:07Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.188.57"
+    },
+    {
+     "ts": "2025-12-14T10:39:52Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.117.82"
+    },
+    {
+     "ts": "2025-06-04T02:12:39Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.105.70"
+    },
+    {
+     "ts": "2025-03-09T23:16:43Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.204.10"
+    },
+    {
+     "ts": "2025-02-28T04:11:59Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.68.75"
+    },
+    {
+     "ts": "2025-03-05T08:38:58Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.185.15"
+    },
+    {
+     "ts": "2026-02-14T22:03:14Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.243.58"
+    },
+    {
+     "ts": "2025-07-19T08:25:17Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.238.146"
+    },
+    {
+     "ts": "2025-12-24T22:29:24Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.45.140"
+    },
+    {
+     "ts": "2025-05-24T08:04:55Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.231.162"
+    },
+    {
+     "ts": "2025-07-27T15:48:26Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.228.62"
+    },
+    {
+     "ts": "2025-09-30T13:46:27Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.143.120"
+    },
+    {
+     "ts": "2025-07-10T03:03:56Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.104.189"
+    },
+    {
+     "ts": "2025-10-11T22:35:22Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.169.93"
+    },
+    {
+     "ts": "2025-10-20T14:51:56Z",
+     "actor": "toms.rossi95",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.60.244"
+    },
+    {
+     "ts": "2025-12-29T23:57:44Z",
+     "actor": "toms.tanaka55",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-02-15T02:44:55Z",
+     "actor": "noah.kowalski25",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-11-16T03:24:06Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-04-05T13:29:40Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-12-29T11:09:33Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.created",
+     "detail": "Created API key ak_6e1d (Zapier)"
+    },
+    {
+     "ts": "2026-01-04T07:09:30Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_6e1d"
+    },
+    {
+     "ts": "2025-12-03T11:53:17Z",
+     "actor": "toms.rossi95",
+     "action": "api_key.created",
+     "detail": "Created API key ak_e937 (Nightly report)"
+    },
+    {
+     "ts": "2025-12-31T15:03:39Z",
+     "actor": "omar.nguyen",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_e937"
+    }
+   ]
+  },
+  {
+   "id": "u-dbcfd",
+   "name": "Omar Kowalski",
+   "username": "omar.kowalski",
+   "email": "omar.kowalski@corp.example.org",
+   "role": "editor",
+   "status": "active",
+   "last_login": "2026-01-10T11:23:36Z",
+   "created_at": "2023-04-08T04:14:17Z",
+   "mfa": true,
+   "password_changed": "2023-08-22T04:14:17Z",
+   "keys": [
+    {
+     "id": "ak_f14a",
+     "name": "CI deploy",
+     "status": "Active",
+     "created_at": "2025-08-18T06:48:54Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-06-30T03:24:04Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.222.24"
+    },
+    {
+     "ts": "2025-04-12T20:46:27Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.0.103"
+    },
+    {
+     "ts": "2025-10-21T00:12:26Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.219.109"
+    },
+    {
+     "ts": "2025-08-01T07:08:10Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.157.220"
+    },
+    {
+     "ts": "2025-10-08T00:19:12Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.141.217"
+    },
+    {
+     "ts": "2025-11-25T11:10:47Z",
+     "actor": "omar.kowalski",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.205.246"
+    },
+    {
+     "ts": "2025-07-08T16:15:51Z",
+     "actor": "kenji.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-10-09T04:54:47Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-11-19T23:28:14Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-05-01T06:56:00Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-08-18T06:48:54Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_f14a (CI deploy)"
+    }
+   ]
+  },
+  {
+   "id": "u-3023d",
+   "name": "Lukas García",
+   "username": "lukas.garca31",
+   "email": "lukas.garca31@corp.example.org",
+   "role": "viewer",
+   "status": "active",
+   "last_login": "2025-10-01T08:12:58Z",
+   "created_at": "2024-04-15T01:28:05Z",
+   "mfa": true,
+   "password_changed": "2024-11-18T01:28:05Z",
+   "keys": [
+    {
+     "id": "ak_1457",
+     "name": "Backup job",
+     "status": "Active",
+     "created_at": "2025-08-31T21:43:03Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-06-13T05:18:03Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.58.92"
+    },
+    {
+     "ts": "2025-10-22T21:00:54Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.217.51"
+    },
+    {
+     "ts": "2025-08-04T14:38:11Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.134.121"
+    },
+    {
+     "ts": "2025-06-18T03:09:18Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.132.99"
+    },
+    {
+     "ts": "2025-07-23T19:44:08Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.20.97"
+    },
+    {
+     "ts": "2025-07-22T02:21:25Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.235.9"
+    },
+    {
+     "ts": "2025-12-23T12:49:50Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.174.195"
+    },
+    {
+     "ts": "2025-12-26T06:54:25Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.97.144"
+    },
+    {
+     "ts": "2025-07-28T01:07:11Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.93.7"
+    },
+    {
+     "ts": "2025-07-18T20:52:26Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.104.234"
+    },
+    {
+     "ts": "2025-03-09T21:20:52Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.55.112"
+    },
+    {
+     "ts": "2026-02-25T23:41:58Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.137.186"
+    },
+    {
+     "ts": "2025-03-07T07:39:52Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.134.140"
+    },
+    {
+     "ts": "2026-01-21T06:13:12Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.30.46"
+    },
+    {
+     "ts": "2025-03-10T07:32:46Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.5.156"
+    },
+    {
+     "ts": "2025-04-21T11:58:53Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.80.64"
+    },
+    {
+     "ts": "2025-12-06T02:15:02Z",
+     "actor": "lukas.garca31",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.69.123"
+    },
+    {
+     "ts": "2026-02-02T17:26:54Z",
+     "actor": "toms.tanaka55",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-04-16T23:56:00Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-04-05T19:31:06Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-08-31T21:43:03Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_1457 (Backup job)"
+    }
+   ]
+  },
+  {
+   "id": "u-b6229",
+   "name": "Kenji Müller",
+   "username": "kenji.mller70",
+   "email": "kenji.mller70@corp.example.org",
+   "role": "viewer",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2024-08-04T21:56:54Z",
+   "mfa": true,
+   "password_changed": "2024-12-16T21:56:54Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-09-13T23:54:35Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.223.40"
+    },
+    {
+     "ts": "2025-05-04T06:39:32Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.186.3"
+    },
+    {
+     "ts": "2025-03-11T04:06:11Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.21.187"
+    },
+    {
+     "ts": "2025-08-20T02:29:48Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.118.194"
+    },
+    {
+     "ts": "2025-12-24T09:29:38Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.85.205"
+    },
+    {
+     "ts": "2025-04-20T21:37:02Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.245.74"
+    },
+    {
+     "ts": "2025-04-29T16:57:20Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.27.8"
+    },
+    {
+     "ts": "2025-05-03T14:37:40Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.10.131"
+    },
+    {
+     "ts": "2025-10-28T08:43:57Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.108.130"
+    },
+    {
+     "ts": "2025-03-04T06:57:37Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.221.42"
+    },
+    {
+     "ts": "2026-01-02T10:11:27Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.135.104"
+    },
+    {
+     "ts": "2026-01-26T17:17:05Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.39.80"
+    },
+    {
+     "ts": "2025-07-08T17:13:34Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.124.175"
+    },
+    {
+     "ts": "2026-01-15T21:38:16Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.175.8"
+    },
+    {
+     "ts": "2025-04-23T17:02:26Z",
+     "actor": "kenji.mller70",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.94.52"
+    },
+    {
+     "ts": "2025-04-04T22:47:01Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-12-10T21:15:46Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-08-25T22:27:23Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-22T04:52:15Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    }
+   ]
+  },
+  {
+   "id": "u-e0970",
+   "name": "Anna Okafor",
+   "username": "anna.okafor37",
+   "email": "anna.okafor37@corp.example.org",
+   "role": "viewer",
+   "status": "active",
+   "last_login": "2025-09-13T14:15:56Z",
+   "created_at": "2023-06-24T11:15:22Z",
+   "mfa": false,
+   "password_changed": "2023-08-20T11:15:22Z",
+   "keys": [
+    {
+     "id": "ak_0692",
+     "name": "Mobile app",
+     "status": "Revoked",
+     "created_at": "2025-03-28T15:51:36Z"
+    },
+    {
+     "id": "ak_5b83",
+     "name": "Nightly report",
+     "status": "Revoked",
+     "created_at": "2026-02-08T14:04:36Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-04-21T10:53:48Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.99.191"
+    },
+    {
+     "ts": "2025-11-06T18:11:30Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.3.63"
+    },
+    {
+     "ts": "2025-12-01T11:15:18Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.219.227"
+    },
+    {
+     "ts": "2025-09-07T08:00:40Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.14.155"
+    },
+    {
+     "ts": "2025-04-22T01:00:02Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.118.90"
+    },
+    {
+     "ts": "2026-02-03T05:19:18Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.19.45"
+    },
+    {
+     "ts": "2025-03-22T21:14:39Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.178.124"
+    },
+    {
+     "ts": "2025-03-05T13:13:43Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.166.11"
+    },
+    {
+     "ts": "2025-02-21T16:16:11Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.195.117"
+    },
+    {
+     "ts": "2026-01-08T10:57:34Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.94.35"
+    },
+    {
+     "ts": "2025-11-16T10:47:32Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.64.78"
+    },
+    {
+     "ts": "2025-06-26T14:32:44Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.42.80"
+    },
+    {
+     "ts": "2026-01-12T01:14:15Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.39.216"
+    },
+    {
+     "ts": "2025-02-22T07:58:29Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.144.108"
+    },
+    {
+     "ts": "2025-03-03T08:41:46Z",
+     "actor": "anna.okafor37",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.231.145"
+    },
+    {
+     "ts": "2025-12-14T23:57:02Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-09-17T07:57:29Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to admin"
+    },
+    {
+     "ts": "2025-02-24T06:32:13Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-04-14T22:05:33Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-05-18T17:23:36Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-03-28T15:51:36Z",
+     "actor": "kenji.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_0692 (Mobile app)"
+    },
+    {
+     "ts": "2025-04-04T08:06:45Z",
+     "actor": "noah.schmidt",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_0692"
+    },
+    {
+     "ts": "2026-02-08T14:04:36Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.created",
+     "detail": "Created API key ak_5b83 (Nightly report)"
+    },
+    {
+     "ts": "2026-02-09T14:31:23Z",
+     "actor": "toms.tanaka55",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_5b83"
+    }
+   ]
+  },
+  {
+   "id": "u-499c3",
+   "name": "Zoë Kowalski",
+   "username": "zo.kowalski58",
+   "email": "zo.kowalski58@acme.example",
+   "role": "admin",
+   "status": "active",
+   "last_login": "2025-03-27T18:57:40Z",
+   "created_at": "2024-03-29T23:29:38Z",
+   "mfa": true,
+   "password_changed": "2024-04-11T23:29:38Z",
+   "keys": [
+    {
+     "id": "ak_35fa",
+     "name": "Backup job",
+     "status": "Active",
+     "created_at": "2025-11-29T03:10:23Z"
+    },
+    {
+     "id": "ak_5270",
+     "name": "Backup job",
+     "status": "Active",
+     "created_at": "2025-05-30T09:46:03Z"
+    },
+    {
+     "id": "ak_97a3",
+     "name": "CI deploy",
+     "status": "Active",
+     "created_at": "2025-11-05T16:09:27Z"
+    },
+    {
+     "id": "ak_cc17",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-06-21T22:22:45Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-02T22:44:08Z",
+     "actor": "zo.kowalski58",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.204.163"
+    },
+    {
+     "ts": "2025-03-01T14:42:40Z",
+     "actor": "zo.kowalski58",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.120.170"
+    },
+    {
+     "ts": "2026-02-20T15:08:04Z",
+     "actor": "zo.kowalski58",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.142.118"
+    },
+    {
+     "ts": "2025-11-25T16:52:31Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-03-06T12:36:27Z",
+     "actor": "noah.kowalski25",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-07-04T15:56:51Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-09-22T16:53:20Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-11-29T03:10:23Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_35fa (Backup job)"
+    },
+    {
+     "ts": "2025-06-21T22:22:45Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_cc17 (Metrics export)"
+    },
+    {
+     "ts": "2025-11-05T16:09:27Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_97a3 (CI deploy)"
+    },
+    {
+     "ts": "2025-05-30T09:46:03Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_5270 (Backup job)"
+    }
+   ]
+  },
+  {
+   "id": "u-dd023",
+   "name": "Ines Okafor",
+   "username": "ines.okafor82",
+   "email": "ines.okafor82@mail.test",
+   "role": "editor",
+   "status": "suspended",
+   "last_login": "2026-01-01T01:41:57Z",
+   "created_at": "2023-06-05T10:42:13Z",
+   "mfa": false,
+   "password_changed": "2023-07-22T10:42:13Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-07-27T00:16:36Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.137.207"
+    },
+    {
+     "ts": "2025-08-31T19:39:28Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.231.212"
+    },
+    {
+     "ts": "2025-12-12T12:56:52Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.69.149"
+    },
+    {
+     "ts": "2025-08-16T06:44:20Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.188.183"
+    },
+    {
+     "ts": "2025-03-16T11:43:24Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.69.250"
+    },
+    {
+     "ts": "2025-08-16T14:31:55Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.17.165"
+    },
+    {
+     "ts": "2025-03-12T18:05:55Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.113.133"
+    },
+    {
+     "ts": "2025-04-28T04:59:49Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.214.3"
+    },
+    {
+     "ts": "2025-11-19T19:48:27Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.115.159"
+    },
+    {
+     "ts": "2025-05-21T16:08:05Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.104.126"
+    },
+    {
+     "ts": "2026-02-12T18:26:32Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.209.35"
+    },
+    {
+     "ts": "2025-02-28T06:41:40Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.31.120"
+    },
+    {
+     "ts": "2026-02-10T04:00:55Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.171.82"
+    },
+    {
+     "ts": "2025-04-19T18:57:44Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.104.198"
+    },
+    {
+     "ts": "2025-06-28T17:06:32Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.70.96"
+    },
+    {
+     "ts": "2025-12-11T07:39:28Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.214.86"
+    },
+    {
+     "ts": "2026-02-09T20:17:13Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.17.6"
+    },
+    {
+     "ts": "2026-01-15T01:34:04Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.53.245"
+    },
+    {
+     "ts": "2025-07-17T05:41:54Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.193.37"
+    },
+    {
+     "ts": "2025-08-01T00:08:40Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.183.105"
+    },
+    {
+     "ts": "2025-09-24T13:00:45Z",
+     "actor": "ines.okafor82",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.97.181"
+    },
+    {
+     "ts": "2025-04-16T13:04:52Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2026-01-12T06:10:00Z",
+     "actor": "li.garca71",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-09-26T06:58:49Z",
+     "actor": "noah.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-11-26T14:46:10Z",
+     "actor": "li.garca71",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    }
+   ]
+  },
+  {
+   "id": "u-f9201",
+   "name": "Anna Schmidt",
+   "username": "anna.schmidt",
+   "email": "anna.schmidt@corp.example.org",
+   "role": "viewer",
+   "status": "active",
+   "last_login": "2026-01-27T02:57:37Z",
+   "created_at": "2024-11-08T04:56:07Z",
+   "mfa": false,
+   "password_changed": "2025-02-08T04:56:07Z",
+   "keys": [
+    {
+     "id": "ak_cff7",
+     "name": "Nightly report",
+     "status": "Revoked",
+     "created_at": "2025-10-19T17:53:37Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-11-13T05:55:53Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.115.36"
+    },
+    {
+     "ts": "2025-10-26T14:54:19Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.176.87"
+    },
+    {
+     "ts": "2025-07-28T22:25:09Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.158.104"
+    },
+    {
+     "ts": "2025-11-16T17:37:38Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.233.120"
+    },
+    {
+     "ts": "2026-01-20T02:56:46Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.176.63"
+    },
+    {
+     "ts": "2025-11-25T18:54:53Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.213.56"
+    },
+    {
+     "ts": "2025-10-17T23:37:00Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.183.33"
+    },
+    {
+     "ts": "2025-12-08T16:33:15Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.88.195"
+    },
+    {
+     "ts": "2026-01-18T07:41:32Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.35.158"
+    },
+    {
+     "ts": "2025-08-11T04:03:09Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.238.29"
+    },
+    {
+     "ts": "2025-05-03T08:07:57Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.173.118"
+    },
+    {
+     "ts": "2025-02-22T14:58:12Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.61.160"
+    },
+    {
+     "ts": "2025-11-12T04:26:28Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.250.63"
+    },
+    {
+     "ts": "2025-07-12T20:38:35Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.83.50"
+    },
+    {
+     "ts": "2025-03-02T18:21:10Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.229.86"
+    },
+    {
+     "ts": "2025-03-04T03:52:45Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.62.8"
+    },
+    {
+     "ts": "2026-01-02T15:50:27Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.21.160"
+    },
+    {
+     "ts": "2025-07-15T02:10:49Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.247.48"
+    },
+    {
+     "ts": "2025-06-17T16:39:51Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.187.27"
+    },
+    {
+     "ts": "2025-04-25T21:45:21Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.253.26"
+    },
+    {
+     "ts": "2025-08-21T01:09:15Z",
+     "actor": "anna.schmidt",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.21.145"
+    },
+    {
+     "ts": "2025-10-19T19:22:52Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2025-07-20T05:23:53Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-03-12T06:59:34Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-12-08T02:18:24Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-10-19T17:53:37Z",
+     "actor": "anna.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_cff7 (Nightly report)"
+    },
+    {
+     "ts": "2025-11-01T17:18:25Z",
+     "actor": "lodie.nguyen26",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_cff7"
+    }
+   ]
+  },
+  {
+   "id": "u-1ae91",
+   "name": "Tomás García",
+   "username": "toms.garca39",
+   "email": "toms.garca39@acme.example",
+   "role": "billing",
+   "status": "active",
+   "last_login": "2025-03-05T15:01:09Z",
+   "created_at": "2023-08-10T05:08:07Z",
+   "mfa": true,
+   "password_changed": "2024-03-27T05:08:07Z",
+   "keys": [
+    {
+     "id": "ak_15f2",
+     "name": "Mobile app",
+     "status": "Active",
+     "created_at": "2026-01-03T01:05:14Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-16T06:54:16Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.133.236"
+    },
+    {
+     "ts": "2025-07-04T12:21:52Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.67.150"
+    },
+    {
+     "ts": "2025-12-05T06:30:00Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.156.81"
+    },
+    {
+     "ts": "2025-09-16T01:05:07Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.143.1"
+    },
+    {
+     "ts": "2026-02-03T12:25:03Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.156.251"
+    },
+    {
+     "ts": "2025-04-13T09:44:18Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.65.221"
+    },
+    {
+     "ts": "2025-12-16T05:17:14Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.246.5"
+    },
+    {
+     "ts": "2025-06-29T12:49:57Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.162.27"
+    },
+    {
+     "ts": "2025-05-09T14:41:31Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.107.197"
+    },
+    {
+     "ts": "2026-02-20T21:37:18Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.38.251"
+    },
+    {
+     "ts": "2025-04-21T12:31:45Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.14.189"
+    },
+    {
+     "ts": "2025-12-02T00:39:01Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.120.128"
+    },
+    {
+     "ts": "2025-08-16T16:01:56Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.196.197"
+    },
+    {
+     "ts": "2025-10-02T05:22:22Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.149.121"
+    },
+    {
+     "ts": "2025-11-08T01:29:13Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.26.168"
+    },
+    {
+     "ts": "2025-06-23T05:09:58Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.228.113"
+    },
+    {
+     "ts": "2025-06-29T18:06:27Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.192.199"
+    },
+    {
+     "ts": "2025-10-27T15:25:58Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.23.159"
+    },
+    {
+     "ts": "2025-08-10T21:41:57Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.42.13"
+    },
+    {
+     "ts": "2025-06-30T23:25:32Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.1.252"
+    },
+    {
+     "ts": "2025-09-06T20:26:48Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.159.57"
+    },
+    {
+     "ts": "2025-12-08T11:37:50Z",
+     "actor": "toms.garca39",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.199.127"
+    },
+    {
+     "ts": "2025-11-18T03:14:45Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-05-19T02:46:15Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2026-01-03T01:05:14Z",
+     "actor": "li.garca71",
+     "action": "api_key.created",
+     "detail": "Created API key ak_15f2 (Mobile app)"
+    }
+   ]
+  },
+  {
+   "id": "u-31391",
+   "name": "Kenji Haddad",
+   "username": "kenji.haddad60",
+   "email": "kenji.haddad60@mail.test",
+   "role": "editor",
+   "status": "active",
+   "last_login": "2025-06-15T14:21:24Z",
+   "created_at": "2023-09-05T03:29:44Z",
+   "mfa": false,
+   "password_changed": "2024-03-11T03:29:44Z",
+   "keys": [
+    {
+     "id": "ak_10c0",
+     "name": "Backup job",
+     "status": "Revoked",
+     "created_at": "2025-05-01T06:20:05Z"
+    },
+    {
+     "id": "ak_d279",
+     "name": "CI deploy",
+     "status": "Active",
+     "created_at": "2025-12-08T17:32:53Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-08-07T09:46:46Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.127.52"
+    },
+    {
+     "ts": "2025-08-01T05:26:30Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.55.62"
+    },
+    {
+     "ts": "2025-08-07T14:06:41Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.13.216"
+    },
+    {
+     "ts": "2025-10-09T18:50:58Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.176.91"
+    },
+    {
+     "ts": "2025-03-28T16:40:09Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.23.39"
+    },
+    {
+     "ts": "2025-07-24T16:24:27Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.49.72"
+    },
+    {
+     "ts": "2025-08-09T18:52:03Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.20.227"
+    },
+    {
+     "ts": "2025-07-12T10:44:37Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.48.46"
+    },
+    {
+     "ts": "2026-02-03T00:15:18Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.218.144"
+    },
+    {
+     "ts": "2025-09-08T07:23:20Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.141.186"
+    },
+    {
+     "ts": "2025-08-29T18:35:29Z",
+     "actor": "kenji.haddad60",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.107.192"
+    },
+    {
+     "ts": "2025-10-25T05:52:09Z",
+     "actor": "omar.nguyen",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2026-01-27T06:45:10Z",
+     "actor": "omar.nguyen",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-08-23T05:32:06Z",
+     "actor": "zo.kowalski58",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-06-23T23:50:46Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-05-01T06:20:05Z",
+     "actor": "kenji.schmidt",
+     "action": "api_key.created",
+     "detail": "Created API key ak_10c0 (Backup job)"
+    },
+    {
+     "ts": "2025-05-16T13:57:23Z",
+     "actor": "noah.schmidt",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_10c0"
+    },
+    {
+     "ts": "2025-12-08T17:32:53Z",
+     "actor": "kenji.haddad60",
+     "action": "api_key.created",
+     "detail": "Created API key ak_d279 (CI deploy)"
+    }
+   ]
+  },
+  {
+   "id": "u-0f273",
+   "name": "Omar Nguyen",
+   "username": "omar.nguyen",
+   "email": "omar.nguyen@corp.example.org",
+   "role": "admin",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2023-07-05T02:54:12Z",
+   "mfa": false,
+   "password_changed": "2023-07-18T02:54:12Z",
+   "keys": [
+    {
+     "id": "ak_9ac3",
+     "name": "Zapier",
+     "status": "Active",
+     "created_at": "2025-07-23T16:10:57Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-04T11:22:08Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.22.96"
+    },
+    {
+     "ts": "2025-05-09T05:21:32Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.57.227"
+    },
+    {
+     "ts": "2025-04-28T10:57:16Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.37.59"
+    },
+    {
+     "ts": "2025-04-05T09:28:56Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.157.6"
+    },
+    {
+     "ts": "2025-10-06T01:37:53Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.155.91"
+    },
+    {
+     "ts": "2025-12-07T08:53:28Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.115.128"
+    },
+    {
+     "ts": "2025-09-09T10:29:18Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.159.26"
+    },
+    {
+     "ts": "2025-10-20T20:40:35Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.171.253"
+    },
+    {
+     "ts": "2025-07-20T20:58:01Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.235.79"
+    },
+    {
+     "ts": "2025-07-07T02:27:29Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.202.28"
+    },
+    {
+     "ts": "2025-12-20T05:05:52Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.86.105"
+    },
+    {
+     "ts": "2025-03-14T17:20:13Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.42.170"
+    },
+    {
+     "ts": "2025-08-29T21:44:16Z",
+     "actor": "omar.nguyen",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.117.164"
+    },
+    {
+     "ts": "2025-10-31T02:34:45Z",
+     "actor": "toms.tanaka55",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-10-26T15:20:08Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to admin"
+    },
+    {
+     "ts": "2025-08-31T15:05:08Z",
+     "actor": "li.garca71",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-04-23T23:36:45Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2026-02-13T06:40:44Z",
+     "actor": "toms.tanaka55",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-07-23T16:10:57Z",
+     "actor": "li.garca71",
+     "action": "api_key.created",
+     "detail": "Created API key ak_9ac3 (Zapier)"
+    }
+   ]
+  },
+  {
+   "id": "u-da25d",
+   "name": "Amara Müller",
+   "username": "amara.mller",
+   "email": "amara.mller@mail.test",
+   "role": "editor",
+   "status": "active",
+   "last_login": "2026-02-14T00:23:21Z",
+   "created_at": "2022-11-18T03:00:15Z",
+   "mfa": true,
+   "password_changed": "2023-09-10T03:00:15Z",
+   "keys": [
+    {
+     "id": "ak_960b",
+     "name": "Metrics export",
+     "status": "Revoked",
+     "created_at": "2026-02-12T14:52:50Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-11-14T06:09:21Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.24.51"
+    },
+    {
+     "ts": "2025-06-15T22:42:24Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.232.205"
+    },
+    {
+     "ts": "2025-04-28T10:31:26Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.156.169"
+    },
+    {
+     "ts": "2026-02-04T02:04:48Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.43.162"
+    },
+    {
+     "ts": "2025-06-07T00:57:23Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.83.146"
+    },
+    {
+     "ts": "2025-02-24T04:53:29Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.120.64"
+    },
+    {
+     "ts": "2025-03-21T18:00:35Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.167.107"
+    },
+    {
+     "ts": "2025-07-18T18:37:16Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.89.69"
+    },
+    {
+     "ts": "2025-08-18T13:29:28Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.214.67"
+    },
+    {
+     "ts": "2025-09-07T20:18:35Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.43.124"
+    },
+    {
+     "ts": "2025-08-28T23:04:43Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.80.121"
+    },
+    {
+     "ts": "2025-12-08T12:29:54Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.39.188"
+    },
+    {
+     "ts": "2025-03-11T07:39:38Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.71.15"
+    },
+    {
+     "ts": "2025-12-02T19:28:19Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.25.168"
+    },
+    {
+     "ts": "2025-11-07T20:05:20Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.159.9"
+    },
+    {
+     "ts": "2026-01-24T05:42:15Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.247.235"
+    },
+    {
+     "ts": "2025-08-09T00:23:24Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.214.42"
+    },
+    {
+     "ts": "2025-09-18T00:35:55Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.142.159"
+    },
+    {
+     "ts": "2025-03-24T08:52:27Z",
+     "actor": "amara.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.41.36"
+    },
+    {
+     "ts": "2025-06-12T20:06:12Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-10-02T11:52:13Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-01-19T06:32:51Z",
+     "actor": "omar.nguyen",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-11-23T02:45:57Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2026-02-12T14:52:50Z",
+     "actor": "amara.mller",
+     "action": "api_key.created",
+     "detail": "Created API key ak_960b (Metrics export)"
+    },
+    {
+     "ts": "2026-02-21T06:04:53Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_960b"
+    }
+   ]
+  },
+  {
+   "id": "u-f7a9d",
+   "name": "Ines O'Brien",
+   "username": "ines.obrien",
+   "email": "ines.obrien@acme.example",
+   "role": "support",
+   "status": "active",
+   "last_login": null,
+   "created_at": "2024-12-26T10:41:42Z",
+   "mfa": false,
+   "password_changed": "2025-09-04T10:41:42Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-08-16T07:11:33Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.88.191"
+    },
+    {
+     "ts": "2025-07-09T16:12:14Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.224.54"
+    },
+    {
+     "ts": "2025-05-28T10:18:06Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.104.110"
+    },
+    {
+     "ts": "2026-02-23T09:21:37Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.134.147"
+    },
+    {
+     "ts": "2025-10-31T16:11:11Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.205.182"
+    },
+    {
+     "ts": "2026-01-04T06:37:59Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.146.17"
+    },
+    {
+     "ts": "2026-02-07T22:57:28Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.150.75"
+    },
+    {
+     "ts": "2025-07-28T17:53:03Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.247.138"
+    },
+    {
+     "ts": "2026-01-07T07:33:54Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.84.111"
+    },
+    {
+     "ts": "2025-05-23T16:52:21Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.204.254"
+    },
+    {
+     "ts": "2026-02-21T16:46:52Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.218.148"
+    },
+    {
+     "ts": "2025-08-29T23:33:11Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.38.55"
+    },
+    {
+     "ts": "2025-04-14T00:58:33Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.94.180"
+    },
+    {
+     "ts": "2025-08-18T18:33:47Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.234.94"
+    },
+    {
+     "ts": "2026-01-06T20:48:09Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.212.173"
+    },
+    {
+     "ts": "2026-03-01T03:48:24Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.211.88"
+    },
+    {
+     "ts": "2026-01-19T21:04:39Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.122.51"
+    },
+    {
+     "ts": "2025-07-03T10:20:56Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.95.250"
+    },
+    {
+     "ts": "2025-05-12T00:31:44Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.175.2"
+    },
+    {
+     "ts": "2025-10-16T16:31:42Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.153.242"
+    },
+    {
+     "ts": "2025-04-25T11:19:45Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.31.134"
+    },
+    {
+     "ts": "2025-10-23T03:41:50Z",
+     "actor": "ines.obrien",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.59.209"
+    },
+    {
+     "ts": "2025-10-12T08:49:55Z",
+     "actor": "noah.kowalski25",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-10-14T02:54:31Z",
+     "actor": "noah.kowalski25",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-01-23T22:58:39Z",
+     "actor": "zo.kowalski58",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2026-02-13T02:59:10Z",
+     "actor": "noah.kowalski25",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-11T04:10:59Z",
+     "actor": "noah.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    }
+   ]
+  },
+  {
+   "id": "u-8f41c",
+   "name": "Noah Rossi",
+   "username": "noah.rossi12",
+   "email": "noah.rossi12@mail.test",
+   "role": "editor",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2023-07-17T08:30:39Z",
+   "mfa": true,
+   "password_changed": "2024-01-22T08:30:39Z",
+   "keys": [
+    {
+     "id": "ak_4037",
+     "name": "Data sync",
+     "status": "Active",
+     "created_at": "2026-02-27T16:09:08Z"
+    },
+    {
+     "id": "ak_7c15",
+     "name": "Staging bot",
+     "status": "Revoked",
+     "created_at": "2025-07-29T21:06:47Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-06-11T19:12:06Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.193.185"
+    },
+    {
+     "ts": "2025-12-05T13:29:56Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.61.81"
+    },
+    {
+     "ts": "2026-01-03T06:57:24Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.166.247"
+    },
+    {
+     "ts": "2025-06-02T20:15:44Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.26.78"
+    },
+    {
+     "ts": "2025-11-10T15:51:38Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.6.193"
+    },
+    {
+     "ts": "2025-04-08T01:19:19Z",
+     "actor": "noah.rossi12",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.252.31"
+    },
+    {
+     "ts": "2025-11-20T23:54:06Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to admin"
+    },
+    {
+     "ts": "2025-03-25T18:05:17Z",
+     "actor": "omar.nguyen",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-06-08T21:57:54Z",
+     "actor": "kenji.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-29T18:19:14Z",
+     "actor": "noah.schmidt",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2026-02-27T16:09:08Z",
+     "actor": "zo.kowalski58",
+     "action": "api_key.created",
+     "detail": "Created API key ak_4037 (Data sync)"
+    },
+    {
+     "ts": "2025-07-29T21:06:47Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_7c15 (Staging bot)"
+    },
+    {
+     "ts": "2025-08-08T17:37:11Z",
+     "actor": "li.garca71",
+     "action": "api_key.revoked",
+     "detail": "Revoked API key ak_7c15"
+    }
+   ]
+  },
+  {
+   "id": "u-89e40",
+   "name": "Lukas O'Brien",
+   "username": "lukas.obrien21",
+   "email": "lukas.obrien21@mail.test",
+   "role": "billing",
+   "status": "invited",
+   "last_login": "2025-12-10T14:08:06Z",
+   "created_at": "2024-09-29T22:35:19Z",
+   "mfa": true,
+   "password_changed": "2025-02-06T22:35:19Z",
+   "keys": [
+    {
+     "id": "ak_e0ba",
+     "name": "Data sync",
+     "status": "Active",
+     "created_at": "2025-03-30T07:41:32Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-02-16T06:02:44Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.58.51"
+    },
+    {
+     "ts": "2025-08-27T08:27:36Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.200.16"
+    },
+    {
+     "ts": "2026-01-04T23:34:07Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.5.226"
+    },
+    {
+     "ts": "2026-01-18T23:53:00Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.57.56"
+    },
+    {
+     "ts": "2025-02-22T09:56:11Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.41.234"
+    },
+    {
+     "ts": "2025-11-26T08:47:04Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.223.57"
+    },
+    {
+     "ts": "2026-01-05T06:41:18Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.60.6"
+    },
+    {
+     "ts": "2025-09-29T05:37:13Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.109.108"
+    },
+    {
+     "ts": "2026-01-28T21:16:35Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.93.125"
+    },
+    {
+     "ts": "2025-10-27T15:26:20Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.153.2"
+    },
+    {
+     "ts": "2025-11-30T22:15:47Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.172.76"
+    },
+    {
+     "ts": "2025-06-04T08:56:45Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.255.186"
+    },
+    {
+     "ts": "2025-06-20T01:11:12Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.102.202"
+    },
+    {
+     "ts": "2025-10-15T23:14:46Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.183.5"
+    },
+    {
+     "ts": "2025-10-28T19:18:28Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.35.107"
+    },
+    {
+     "ts": "2025-06-08T17:26:18Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.177.231"
+    },
+    {
+     "ts": "2025-07-05T21:51:36Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.55.145"
+    },
+    {
+     "ts": "2025-05-03T19:55:11Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.30.196"
+    },
+    {
+     "ts": "2025-10-27T21:49:14Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.100.169"
+    },
+    {
+     "ts": "2025-12-11T20:55:25Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.198.177"
+    },
+    {
+     "ts": "2026-02-07T18:18:01Z",
+     "actor": "lukas.obrien21",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.223.197"
+    },
+    {
+     "ts": "2025-06-22T17:51:16Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-02-22T12:39:21Z",
+     "actor": "noah.kowalski25",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-12-28T10:48:02Z",
+     "actor": "noah.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-03-14T16:35:22Z",
+     "actor": "li.garca71",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-03-30T07:41:32Z",
+     "actor": "toms.tanaka55",
+     "action": "api_key.created",
+     "detail": "Created API key ak_e0ba (Data sync)"
+    }
+   ]
+  },
+  {
+   "id": "u-f789f",
+   "name": "Omar O'Brien",
+   "username": "omar.obrien72",
+   "email": "omar.obrien72@mail.test",
+   "role": "support",
+   "status": "active",
+   "last_login": "2025-03-06T00:33:09Z",
+   "created_at": "2023-03-10T10:49:15Z",
+   "mfa": true,
+   "password_changed": "2023-09-29T10:49:15Z",
+   "keys": [
+    {
+     "id": "ak_491c",
+     "name": "Metrics export",
+     "status": "Active",
+     "created_at": "2025-08-27T03:17:58Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-03-13T02:04:54Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.51.139"
+    },
+    {
+     "ts": "2025-07-14T15:22:37Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.87.61"
+    },
+    {
+     "ts": "2025-07-26T09:32:14Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.46.235"
+    },
+    {
+     "ts": "2025-12-28T01:58:23Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.102.95"
+    },
+    {
+     "ts": "2025-03-14T08:14:10Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.225.74"
+    },
+    {
+     "ts": "2025-04-03T01:01:05Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.199.118"
+    },
+    {
+     "ts": "2026-02-15T14:08:43Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.248.137"
+    },
+    {
+     "ts": "2025-10-14T21:06:17Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.85.54"
+    },
+    {
+     "ts": "2025-05-03T14:24:33Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.107.140"
+    },
+    {
+     "ts": "2026-02-02T16:45:10Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.155.74"
+    },
+    {
+     "ts": "2025-08-30T02:19:20Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.94.97"
+    },
+    {
+     "ts": "2025-04-10T01:02:43Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.172.138"
+    },
+    {
+     "ts": "2025-06-20T16:30:18Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.71.125"
+    },
+    {
+     "ts": "2025-10-18T04:29:29Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.114.60"
+    },
+    {
+     "ts": "2026-01-24T04:26:19Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.81.44"
+    },
+    {
+     "ts": "2025-10-07T00:40:04Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.100.6"
+    },
+    {
+     "ts": "2025-03-07T12:16:41Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.22.102"
+    },
+    {
+     "ts": "2025-09-22T16:53:49Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.182.129"
+    },
+    {
+     "ts": "2025-02-20T12:12:36Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.80.13"
+    },
+    {
+     "ts": "2025-04-07T12:54:47Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.244.105"
+    },
+    {
+     "ts": "2026-01-27T09:22:53Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.119.27"
+    },
+    {
+     "ts": "2026-01-04T18:48:22Z",
+     "actor": "omar.obrien72",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.105.229"
+    },
+    {
+     "ts": "2025-06-22T16:35:43Z",
+     "actor": "kenji.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2026-01-25T08:51:27Z",
+     "actor": "omar.nguyen",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2025-03-16T06:54:27Z",
+     "actor": "toms.tanaka55",
+     "action": "user.role_changed",
+     "detail": "Role changed to viewer"
+    },
+    {
+     "ts": "2026-01-08T07:52:45Z",
+     "actor": "noah.kowalski25",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-04-17T11:53:18Z",
+     "actor": "toms.tanaka55",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-05-11T04:36:30Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-05-13T23:16:31Z",
+     "actor": "noah.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-08-27T03:17:58Z",
+     "actor": "toms.tanaka55",
+     "action": "api_key.created",
+     "detail": "Created API key ak_491c (Metrics export)"
+    }
+   ]
+  },
+  {
+   "id": "u-36c19",
+   "name": "Seán Müller",
+   "username": "sen.mller",
+   "email": "sen.mller@acme.example",
+   "role": "billing",
+   "status": "invited",
+   "last_login": null,
+   "created_at": "2024-06-15T12:53:56Z",
+   "mfa": true,
+   "password_changed": "2025-01-03T12:53:56Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-04-09T21:07:31Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.117.173"
+    },
+    {
+     "ts": "2025-12-17T11:38:51Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.5.137"
+    },
+    {
+     "ts": "2025-07-17T02:23:36Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.193.129"
+    },
+    {
+     "ts": "2026-02-21T12:53:29Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.123.208"
+    },
+    {
+     "ts": "2025-06-21T01:49:10Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.11.89"
+    },
+    {
+     "ts": "2025-03-12T20:59:11Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.21.19"
+    },
+    {
+     "ts": "2025-08-12T16:48:22Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.189.64"
+    },
+    {
+     "ts": "2025-05-22T15:25:31Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.205.95"
+    },
+    {
+     "ts": "2025-11-30T21:01:49Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.4.90.142"
+    },
+    {
+     "ts": "2025-04-16T11:42:05Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.81.160"
+    },
+    {
+     "ts": "2026-02-08T01:14:24Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.72.254"
+    },
+    {
+     "ts": "2025-05-28T04:03:36Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.33.6"
+    },
+    {
+     "ts": "2025-03-22T13:23:38Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.255.115"
+    },
+    {
+     "ts": "2025-03-07T18:54:26Z",
+     "actor": "sen.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.216.232"
+    },
+    {
+     "ts": "2026-01-20T00:30:20Z",
+     "actor": "noah.schmidt",
+     "action": "user.role_changed",
+     "detail": "Role changed to editor"
+    },
+    {
+     "ts": "2026-01-24T15:34:59Z",
+     "actor": "kenji.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-16T21:37:52Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-02-24T13:56:50Z",
+     "actor": "kenji.schmidt",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    }
+   ]
+  },
+  {
+   "id": "u-3bf01",
+   "name": "Li O'Brien",
+   "username": "li.obrien4",
+   "email": "li.obrien4@corp.example.org",
+   "role": "viewer",
+   "status": "active",
+   "last_login": "2026-02-12T15:12:15Z",
+   "created_at": "2024-03-15T20:41:03Z",
+   "mfa": false,
+   "password_changed": "2024-06-01T20:41:03Z",
+   "keys": [
+    {
+     "id": "ak_04a9",
+     "name": "Data sync",
+     "status": "Active",
+     "created_at": "2025-04-05T16:37:35Z"
+    },
+    {
+     "id": "ak_6d8b",
+     "name": "Mobile app",
+     "status": "Active",
+     "created_at": "2025-03-29T02:28:44Z"
+    }
+   ],
+   "log": [
+    {
+     "ts": "2025-02-24T15:33:05Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.165.191"
+    },
+    {
+     "ts": "2025-10-20T05:25:36Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.27.185"
+    },
+    {
+     "ts": "2025-08-23T22:33:36Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.209.129"
+    },
+    {
+     "ts": "2025-10-19T16:05:38Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.128.75"
+    },
+    {
+     "ts": "2025-11-09T10:33:04Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.220.207"
+    },
+    {
+     "ts": "2025-11-29T04:04:18Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.92.243"
+    },
+    {
+     "ts": "2025-02-17T13:00:28Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.175.85"
+    },
+    {
+     "ts": "2025-11-24T01:39:44Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.1.27"
+    },
+    {
+     "ts": "2025-08-14T08:47:05Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.28.242"
+    },
+    {
+     "ts": "2026-01-07T15:22:16Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.238.36"
+    },
+    {
+     "ts": "2025-03-29T01:55:02Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.3.101.172"
+    },
+    {
+     "ts": "2025-03-01T19:47:51Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.255.28"
+    },
+    {
+     "ts": "2025-11-16T06:33:58Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.231.147"
+    },
+    {
+     "ts": "2025-08-23T12:33:30Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.179.155"
+    },
+    {
+     "ts": "2025-12-28T13:50:47Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.70.248"
+    },
+    {
+     "ts": "2025-04-09T01:30:26Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.223.55"
+    },
+    {
+     "ts": "2025-12-26T01:08:46Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.62.50"
+    },
+    {
+     "ts": "2025-11-10T18:15:32Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.103.165"
+    },
+    {
+     "ts": "2025-09-04T17:14:50Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.203.220"
+    },
+    {
+     "ts": "2025-11-21T02:33:04Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.119.20"
+    },
+    {
+     "ts": "2025-07-04T05:07:38Z",
+     "actor": "li.obrien4",
+     "action": "auth.login",
+     "detail": "Signed in from 10.2.99.124"
+    },
+    {
+     "ts": "2026-01-04T11:28:00Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to billing"
+    },
+    {
+     "ts": "2025-08-09T05:15:08Z",
+     "actor": "zo.kowalski58",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-07T17:11:15Z",
+     "actor": "kenji.schmidt",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-09-15T03:48:31Z",
+     "actor": "zo.kowalski58",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-02-17T21:33:56Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    },
+    {
+     "ts": "2025-04-05T16:37:35Z",
+     "actor": "li.obrien4",
+     "action": "api_key.created",
+     "detail": "Created API key ak_04a9 (Data sync)"
+    },
+    {
+     "ts": "2025-03-29T02:28:44Z",
+     "actor": "noah.kowalski25",
+     "action": "api_key.created",
+     "detail": "Created API key ak_6d8b (Mobile app)"
+    }
+   ]
+  },
+  {
+   "id": "u-73bbb",
+   "name": "Ines Müller",
+   "username": "ines.mller",
+   "email": "ines.mller@acme.example",
+   "role": "billing",
+   "status": "active",
+   "last_login": "2026-02-17T01:17:51Z",
+   "created_at": "2024-01-01T21:31:48Z",
+   "mfa": true,
+   "password_changed": "2024-08-07T21:31:48Z",
+   "keys": [],
+   "log": [
+    {
+     "ts": "2025-12-07T02:17:51Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.0.188"
+    },
+    {
+     "ts": "2026-02-07T11:18:06Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.118.143"
+    },
+    {
+     "ts": "2026-02-09T02:37:12Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.156.102"
+    },
+    {
+     "ts": "2025-03-22T17:42:08Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.5.162.3"
+    },
+    {
+     "ts": "2025-09-10T03:47:39Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.1.163.134"
+    },
+    {
+     "ts": "2026-01-23T16:54:43Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.8.51.89"
+    },
+    {
+     "ts": "2025-08-12T03:58:40Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.134.5"
+    },
+    {
+     "ts": "2025-12-19T18:33:34Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.7.112.207"
+    },
+    {
+     "ts": "2025-11-06T13:33:29Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.0.153.198"
+    },
+    {
+     "ts": "2025-11-13T02:16:00Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.77.126"
+    },
+    {
+     "ts": "2025-12-02T23:35:08Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.207.10"
+    },
+    {
+     "ts": "2025-04-26T00:56:42Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.6.155.83"
+    },
+    {
+     "ts": "2025-12-09T09:37:34Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.71.88"
+    },
+    {
+     "ts": "2025-12-23T11:29:18Z",
+     "actor": "ines.mller",
+     "action": "auth.login",
+     "detail": "Signed in from 10.9.20.207"
+    },
+    {
+     "ts": "2025-07-25T03:42:07Z",
+     "actor": "li.garca71",
+     "action": "user.role_changed",
+     "detail": "Role changed to support"
+    },
+    {
+     "ts": "2025-03-02T15:29:08Z",
+     "actor": "lodie.nguyen26",
+     "action": "user.role_changed",
+     "detail": "Role changed to admin"
+    },
+    {
+     "ts": "2025-05-24T23:21:52Z",
+     "actor": "li.garca71",
+     "action": "user.password_reset",
+     "detail": "Password reset"
+    },
+    {
+     "ts": "2025-06-30T03:31:55Z",
+     "actor": "ines.mller",
+     "action": "user.mfa_enabled",
+     "detail": "Two-factor authentication enabled"
+    },
+    {
+     "ts": "2025-12-31T23:02:17Z",
+     "actor": "omar.nguyen",
+     "action": "user.mfa_disabled",
+     "detail": "Two-factor authentication disabled"
+    }
+   ]
+  }
+ ],
+ "per_page": 10,
+ "log_page": 8,
+ "session_requests": 0,
+ "rate_limit": {
+  "max": 0,
+  "window": 1.0,
+  "retry_after": 1
+ },
+ "users_creds": [
+  {
+   "username": "auditor",
+   "password": "audit-pass"
+  }
+ ],
+ "classes": {},
+ "wrap": 0,
+ "state_keys": {
+  "role": "role",
+  "status": "status",
+  "q": "q",
+  "sort": "sort",
+  "dir": "dir",
+  "page": "page"
+ }
+}

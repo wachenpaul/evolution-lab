@@ -1,0 +1,124 @@
+{
+ "seed": 878108157,
+ "secret": "dev-secret",
+ "nonce": "dev-nonce",
+ "api_prefix": "api",
+ "delay_ms": [
+  30,
+  200
+ ],
+ "today": "2026-03-02",
+ "horizon_days": 70,
+ "week_start": "mon",
+ "time_format": "24h",
+ "country_code": "+49",
+ "session_requests": 0,
+ "users": [
+  {
+   "username": "demo",
+   "password": "demo-pass"
+  }
+ ],
+ "closed_weekdays": [
+  5,
+  6
+ ],
+ "holidays": [
+  "2026-03-17"
+ ],
+ "catalog": [
+  {
+   "id": "c58z0",
+   "name": "Wellness",
+   "services": [
+    {
+     "id": "s90x1",
+     "name": "Float tank",
+     "open": 10,
+     "close": 16,
+     "step": 30,
+     "options": [
+      {
+       "id": "o557y0",
+       "name": "60 min"
+      }
+     ]
+    },
+    {
+     "id": "s48x2",
+     "name": "Sauna session",
+     "open": 8,
+     "close": 16,
+     "step": 30,
+     "options": [
+      {
+       "id": "o709y0",
+       "name": "1 person"
+      },
+      {
+       "id": "o505y1",
+       "name": "2 people"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c26z1",
+   "name": "Nails",
+   "services": [
+    {
+     "id": "s77x3",
+     "name": "Pedicure",
+     "open": 8,
+     "close": 16,
+     "step": 30,
+     "options": [
+      {
+       "id": "o294y0",
+       "name": "Classic"
+      },
+      {
+       "id": "o347y1",
+       "name": "Spa"
+      }
+     ]
+    },
+    {
+     "id": "s86x4",
+     "name": "Manicure",
+     "open": 8,
+     "close": 17,
+     "step": 45,
+     "options": [
+      {
+       "id": "o551y0",
+       "name": "Classic"
+      },
+      {
+       "id": "o705y1",
+       "name": "Gel"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "booked": [],
+ "steal": [],
+ "existing": [],
+ "ui": {
+  "category": "native",
+  "service": "custom",
+  "option": "native"
+ },
+ "field_order": [
+  "name",
+  "email",
+  "phone",
+  "notes",
+  "attachment"
+ ],
+ "classes": {},
+ "wrap": 0
+}

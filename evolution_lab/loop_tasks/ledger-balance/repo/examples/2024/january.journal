@@ -1,0 +1,7 @@
+2024-01-05 Groceries
+    Expenses:Food:Groceries   87.60 USD
+    Assets:Bank:Checking
+
+2024-01-08 Buy shares
+    Assets:Broker             1 VTI @@ 100.00 USD   ; one share
+    Assets:Bank:Checking     -100.00 USD
