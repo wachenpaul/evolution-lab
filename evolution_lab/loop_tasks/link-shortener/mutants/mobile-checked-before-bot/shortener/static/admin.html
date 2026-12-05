@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shortener admin</title>
+<style>body{font-family:sans-serif;margin:2rem}th button{font:inherit;background:none;border:0;cursor:pointer;font-weight:bold}td,th{padding:.25rem .75rem;text-align:left}</style>
+</head><body>
+<h1>Shortener admin</h1>
+<form id="login"><label>Admin token <input aria-label="Admin token" id="token" type="password" autocomplete="off"></label>
+<button type="submit">Load</button></form>
+<p id="error" data-testid="admin-error" role="alert" hidden></p>
+<p id="total" data-testid="total" hidden></p>
+<table id="table" hidden><thead><tr>
+<th aria-sort="none" data-column="code"><button type="button">Code</button></th>
+<th aria-sort="none" data-column="url"><button type="button">URL</button></th>
+<th aria-sort="none" data-column="status"><button type="button">Status</button></th>
+<th aria-sort="none" data-column="clicks"><button type="button">Clicks</button></th>
+<th aria-sort="none" data-column="created_at"><button type="button">Created</button></th>
+<th>Actions</th></tr></thead><tbody id="rows"></tbody></table>
+<script src="/admin.js"></script>
+</body></html>

@@ -1,0 +1,3 @@
+{"id": "link-shortener", "title": "URL shortener with analytics and admin page", "domain": "app", "split": "validation",
+ "summary": "Build a persistent URL shortener: exact URL normalization, aliases, redirects, per-token rate limits, UTC click analytics, CSV export and an admin page.",
+ "case_timeout": 120, "timeout": 7200}

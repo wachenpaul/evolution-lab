@@ -1,0 +1,3 @@
+{"id": "kanban-api", "title": "Kanban board REST API", "domain": "app", "split": "train",
+ "summary": "Build a persistent kanban REST API with auth, roles, WIP limits, ETag concurrency, cursor pagination and an activity feed.",
+ "case_timeout": 120, "timeout": 7200}

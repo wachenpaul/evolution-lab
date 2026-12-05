@@ -1,0 +1,3 @@
+{"id": "notes-webapp", "title": "Notes web app with markdown, tags and undo", "domain": "app", "split": "train",
+ "summary": "Build a persistent notes app (API plus browser UI) with a markdown subset, tag autocomplete, search, undo of the last delete and edit-conflict handling.",
+ "case_timeout": 180, "timeout": 7200}

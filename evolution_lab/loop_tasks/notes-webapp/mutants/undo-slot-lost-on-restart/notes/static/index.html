@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family: sans-serif; margin: 1rem auto; max-width: 56rem; }
+li[aria-selected="true"] { outline: 2px solid #36c; }
+ul.notes { list-style: none; padding: 0; }
+ul.notes li { border-bottom: 1px solid #ddd; padding: .4rem; display: flex; gap: .5rem; align-items: center; }
+.tag { background: #eef; border-radius: 3px; padding: 0 .3rem; }
+[role=listbox] { list-style: none; border: 1px solid #aaa; padding: 0; margin: 0; }
+[role=option][aria-selected="true"] { background: #cde; }
+#toasts { position: fixed; bottom: 1rem; right: 1rem; }
+[data-testid=toast] { background: #333; color: #fff; padding: .5rem 1rem; }
+</style>
+</head>
+<body>
+<h1>Notes</h1>
+<div>
+  <input type="search" aria-label="Search notes" id="search" placeholder="Search">
+  <label><input type="checkbox" id="archived"> Show archived</label>
+  <button type="button" id="new-note">New note</button>
+</div>
+<p data-testid="note-count" aria-live="polite" id="count"></p>
+<p data-testid="empty-state" id="empty" hidden>No notes</p>
+<ul class="notes" data-testid="note-list" id="list"></ul>
+<div id="editor-host"></div>
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
