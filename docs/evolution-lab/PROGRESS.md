@@ -11,7 +11,8 @@
 - [x] The development checkout uses `origin` for `wachenpaul/evolution-lab` and `upstream` for `jennyzzt/dgm`. The upstream pin and Apache-2.0 license remain intact.
 - [ ] Target verification is deferred until the software implementation is ready. Qwen, RTX 5090, Windows/WSL2 and real container isolation remain unverified. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [x] The [engine benchmark](ENGINE-BENCHMARK.md) pins model files, llama.cpp and Strata, and installs and measures ten profiles on Windows without administrator rights. Software tests cover the full path with a fake engine.
-- [ ] P0 remaining: run the engine benchmark on the target, select the profile from the measured matrix; full-loop pilot depends on P1 and P2.
+- [x] First engine benchmark run on the target (2026-12-05): nine of ten profiles measured, Strata did not start. Results and findings are in the [engine benchmark](ENGINE-BENCHMARK.md#first-run-on-the-target-2026-12-05) notes.
+- [ ] P0 remaining: second engine run with Strata's family path, the diagnostic llama.cpp profiles and the 8,192-token decode limit; select the profile from the measured matrix; full-loop pilot depends on P1 and P2.
 
 ## P0 profile verification preparation
 
@@ -106,12 +107,13 @@
 - The approved two-slot snapshot batch publishes verified results for both predeclared jobs. A separate real Docker test observed two running workers concurrently, committed Stop through the ledger and verified both exact container removals. A stopped queue refuses admission and contacts no workers.
 - The native Python coding path verified tag normalization and invoice calculation in cloud Docker using a pinned scratch image. The supervisor matched the run, source label and image before execution and scored the result after cleanup. A separately built, deliberately faulty synthetic candidate failed a locked case. Its report remained confined to the trusted archive. This path handles standalone Python fixtures and supplies no automatic model-driven activation.
 - The ledger admits one local coding proposal under a pinned plan. A mock HTTP/SSE response was parsed into a private draft without executing code on the supervisor. In the Docker end-to-end fixture, a mock proposal was exported, reviewed by exact source bytes, built into an explicitly admitted image and rejected by the independent locked verifier. The Qwen provider and a broader DGM candidate cycle remain target work.
+- First engine run on the target: Unsloth Studio was fastest on a single stream (295.6 tokens per second on UD-Q4_K_XL) with its own llama-server flags. llama.cpp with 8 slots slowed down at 2 to 4 simultaneous requests, and the profiles meant to hold the n-gram table in VRAM left it in host memory. Strata needs its family path for Qwen4. The benchmark on Windows now runs `nvidia-smi` with the system variables Windows programs need. The catalog, the decode limit and the reasoning-length record changed after owner decisions; 409 Evolution Lab tests passed with the ten Docker checks skipped.
 
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
-| P0 | Software probe and automatic engine benchmark ready, target deferred | First engine benchmark run on the target, reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
+| P0 | Software probe and automatic engine benchmark ready, first target run measured | Second engine benchmark run on the target with Strata and the diagnostic profiles, reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
 | P1 | Ledger-bound fixtures, Linux workspace exporter, candidate scheduling on host workspaces with capture after verified removal, and actual cloud Docker isolation and stop checks | Target-host isolation, cleanup and recovery, and Qwen baseline. |
 | P2 | Native standalone coding, synthetic browser fixtures, model-driven host Chromium sessions without network and both upstream report adapters verified | Licensed isolated dataset pilots, and the security review needed for real-site browser tasks. |
 | P3 | Local management and archive, bounded real Docker parallel fixture and candidate scheduling and stop, job, turn and tool activity publishers, and request, verifier, GPU reservation and `nvidia-smi` telemetry verified in software | Hardware telemetry on the target GPU, and target cancellation and concurrency. |

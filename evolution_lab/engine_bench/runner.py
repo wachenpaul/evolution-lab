@@ -23,7 +23,7 @@ class Workloads:
     repeats: int = 2
     max_tokens: int = 512
     decode_rows: int = 120
-    decode_max_tokens: int = 3072
+    decode_max_tokens: int = 8192
     prefill_blocks: int = 600
     timeout_seconds: float = 300.0
 
@@ -156,6 +156,9 @@ def summarize(report: dict) -> dict:
         'errors': sum(item.get('status') != 'ok' for item in requests),
         'cold_first_output_s': report.get('cold_request', {}).get('first_output_event_s'),
         'single_stream_decode_tps': _median(_decode_rate(item) for item in decode),
+        'decode_completion_tokens': _median(item.get('completion_tokens') for item in decode),
+        'decode_reasoning_chars': _median(item.get('reasoning_chars') for item in decode),
+        'reasoning_chars_total': sum(item.get('reasoning_chars') or 0 for item in requests),
         'long_prompt_first_output_s': _median(item.get('first_output_event_s') for item in prefill),
         'long_prompt_tokens': _median(item.get('prompt_tokens') for item in prefill),
         'aggregate_tps_by_concurrency': {

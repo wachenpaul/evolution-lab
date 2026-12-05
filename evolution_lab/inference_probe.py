@@ -214,7 +214,7 @@ def run_one(client, model, case, max_tokens, trial_start=None):
                     finish_reason=result['finish_reason'], reported_model=result['reported_model'],
                     prompt_tokens=count(usage, 'prompt_tokens'), completion_tokens=output,
                     first_output_event_s=result['first_output_event_s'], last_output_event_s=result['last_output_event_s'],
-                    wall_s=result['wall_s'],
+                    wall_s=result['wall_s'], reasoning_chars=len(result['reasoning'] or ''),
                     e2e_completion_tps=(output / result['wall_s'] if output is not None and result['wall_s'] > 0 else None))
     except Exception as exc:
         # Do not expose server bodies, prompts, model output or auth headers.

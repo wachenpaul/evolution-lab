@@ -14,28 +14,29 @@ The pinned catalog is `evolution_lab/engine_bench/catalog.json`. The owner chose
 
 | Profile | Engine | What it measures |
 |---|---|---|
-| `llamacpp-iq2m-unsloth` | llama.cpp b12977, CUDA 13.5 | Unsloth's recommended placement: weights in VRAM, the n-gram table read on demand from the mapped file. |
+| `llamacpp-iq2m-unsloth` | llama.cpp b12977, CUDA 13.5 | Unsloth's documented low-memory placement: weights in VRAM, the n-gram table read on demand from the mapped file. |
 | `llamacpp-iq2m-unsloth-mtp2` | llama.cpp | The same with MTP speculative decoding at depth 2. |
-| `llamacpp-iq2m-all-vram-mtp2` | llama.cpp | Everything in VRAM, including the 11.5 GB n-gram table. |
 | `unsloth-iq2m` | installed Unsloth Studio | The reference with its automatic settings. |
-| `llamacpp-q4xl-unsloth` | llama.cpp | Q4 quality reference, Unsloth's published RTX 5090 setup. |
+| `llamacpp-q4xl-unsloth` | llama.cpp | The same placement on the Q4 quantization. |
 | `llamacpp-q4xl-unsloth-mtp2` | llama.cpp | The same with MTP at depth 2. |
-| `llamacpp-q4xl-ncpumoe16-mtp2` | llama.cpp | N-gram table in VRAM, experts of the first 16 layers in system RAM. |
-| `llamacpp-q4xl-moecache-mtp2` | llama.cpp | N-gram table in VRAM, all experts in system RAM with a 14 GB GPU expert cache. |
-| `strata-q4xl` | Strata control 0.1.75.0, engine 0.1.74 | Strata's own tuning: hot experts in VRAM, cold experts and the n-gram table in system RAM. |
+| `llamacpp-q4xl-studio-flags` | llama.cpp | The `llama-server` flags Unsloth Studio chose itself: one slot, 2 threads, flash attention, the whole model loaded instead of mapped, no prompt cache in RAM, MTP at depth 2. |
+| `llamacpp-q4xl-studio-flags-np4` | llama.cpp | The same with 4 slots and 131,072 tokens of context. |
+| `llamacpp-q4xl-unsloth-mtp2-t2` | llama.cpp | `llamacpp-q4xl-unsloth-mtp2` with 2 CPU threads instead of one per core. |
+| `strata-q4xl` | Strata control 0.1.75.0, engine 0.1.74 | Strata's own Qwen4 path on the same files: hot experts in VRAM, the rest and the n-gram table in system RAM, MTP on. |
 | `unsloth-q4xl` | installed Unsloth Studio | The reference on the Q4 quantization. |
 
-The Q4 profiles cannot hold both all experts and the n-gram table in 32 GB of VRAM. They therefore test which of the two should stay in VRAM.
+llama.cpp keeps the n-gram table in system RAM in every profile. It is an input embedding, and llama.cpp places input embeddings in host memory.
 
 ## Downloads and loads
 
 - Every file is pinned by URL or Hugging Face commit, size and SHA-256. It is downloaded once into a content-addressed store with eight parallel, resumable ranged requests and verified before use. Profiles link the stored files instead of copying them.
 - The second shard of each Unsloth quantization holds only the n-gram table and is byte-identical for every quantization from UD-IQ1_S to UD-Q4_K_XL. It is stored once. IQ2_M and Q4_K_XL together need 51.3 GB instead of 62.9 GB. With both engines, the total is 52.6 GB.
+- Strata recognizes Qwen4 files only through its family path (`--family qwen4-35b-a3b --model UD-Q4_K_XL` with `--model-path`). Its first start uses the linked files where they are, writes about 27 GB of prepared files into the benchmark folder and builds the MTP draft layer from about 1 GB of tensors that Strata's pinned tools fetch from the official `Qwen/Qwen4-35B-A3B` repository. With its own files, Strata leaves MTP out unless `--mtp on` is given.
 - All downloads finish before the first measurement. Each profile starts its server once and runs every workload against that one load. Profiles that serve the same files run back to back, so later loads read from the file cache. Each report records its own load time.
 
 ## Workloads and report
 
-The runner reuses the bounded synthetic fixtures and exact checks of `inference_probe`. Each profile gets one cold request and three warm-ups (any failure blocks the profile). It then runs a rotated sweep at 1, 2, 4 and 8 simultaneous requests with three repeats, two long structured outputs for the single-stream decode rate and two long prompts for prompt processing. `nvidia-smi` is sampled once per second. Each profile gets a JSON report and a server log. `summary.md` lists load time, valid answers, decode rate, aggregate throughput, p95 latency, first output after a long prompt, peak VRAM and the reason for any skipped profile. Prompts and model output are not stored.
+The runner reuses the bounded synthetic fixtures and exact checks of `inference_probe`. Each profile gets one cold request and three warm-ups (any failure blocks the profile). It then runs a rotated sweep at 1, 2, 4 and 8 simultaneous requests with three repeats, two long structured outputs (120 CSV rows, up to 8,192 tokens) for the single-stream decode rate and two long prompts for prompt processing. Thinking stays at each engine's default, which is on for Qwen4; each result records the length of the reasoning text, not the text. `nvidia-smi` is sampled once per second. Each profile gets a JSON report and a server log. `summary.md` lists load time, valid answers, decode rate, aggregate throughput, p95 latency, first output after a long prompt, peak VRAM and the reason for any skipped profile. Prompts and model output are not stored.
 
 ## Safety and isolation
 
@@ -49,3 +50,28 @@ The runner reuses the bounded synthetic fixtures and exact checks of `inference_
 ## Verification status
 
 The software tests use a fake OpenAI-compatible engine for the full path. That covers download, verification, linking, archive installation with a setup step, readiness, API-key handling, launcher-and-stop engines, skipped profiles, stopping a running reference and report writing. The real llama.cpp and Strata archives were checked against their pins and installed in a Linux container with a simulated setup step. The Windows executables, the PowerShell entry point, the launch flags and all performance values still need the first run on the target PC.
+
+## First run on the target (2026-12-05)
+
+RTX 5090 (driver 610.88), 16 physical cores, 190 GiB RAM, Windows 11. Decode limit 3,072 tokens; see the findings below.
+
+| Profile | Decode tok/s, 1 stream | Aggregate tok/s, c=1 / c=8 | VRAM max MiB |
+|---|---|---|---|
+| `unsloth-q4xl` | 295.6 | 218 / 235 | 31,329 |
+| `unsloth-iq2m` | 276.8 | 191 / 205 | 31,096 |
+| `llamacpp-iq2m-all-vram-mtp2` (removed) | 271.8 | 179 / 222 | 23,547 |
+| `llamacpp-iq2m-unsloth-mtp2` | 271.5 | 177 / 230 | 23,547 |
+| `llamacpp-q4xl-unsloth-mtp2` | 244.9 | 184 / 267 | 31,496 |
+| `llamacpp-iq2m-unsloth` | 198.4 | 148 / 248 | 22,142 |
+| `llamacpp-q4xl-unsloth` | 197.4 | 162 / 223 | 30,954 |
+| `llamacpp-q4xl-moecache-mtp2` (removed) | 170.3 | 121 / 179 | 25,357 |
+| `llamacpp-q4xl-ncpumoe16-mtp2` (removed) | 103.8 | 87 / 132 | 24,785 |
+| `strata-q4xl` | not started: Strata did not recognize the files through `--model-path` alone | | |
+
+Findings:
+
+- Unsloth Studio started its own `llama-server` with `--parallel 1 --flash-attn on --threads 2 --load-mode none --lazy-mode off --cache-ram 0 --ctx-checkpoints 0` and MTP at depth 2, and kept the n-gram table in RAM. The `studio-flags` profiles measure these flags on the pinned llama.cpp build.
+- With 2 to 4 simultaneous requests, llama.cpp with 8 slots decoded each stream at 25 to 40 tokens per second, against about 200 for a single stream. Each decode step took 30 to 40 ms whatever the batch size, and the server log shows no graph reuse during those steps. Eight parallel requests therefore reached only 220 to 270 tokens per second in total. The cause is not confirmed; the `np4` and `t2` profiles narrow it down.
+- The profiles that were meant to hold the n-gram table in VRAM measured nothing different: llama.cpp left the table in host memory, so `all-vram` used exactly as much VRAM as the mapped placement. With all experts in VRAM, the table does not fit into 32 GB. The owner replaced these profiles with the diagnostic ones.
+- Every profile failed the same two checks: both long structured outputs stopped at the 3,072-token limit, most likely because the model thinks first. The limit is now 8,192 tokens.
+

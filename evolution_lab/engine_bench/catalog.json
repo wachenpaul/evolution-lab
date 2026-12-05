@@ -145,7 +145,7 @@
         "-ot",
         "per_layer_token_embd=CPU"
       ],
-      "description": "Unsloth-recommended placement: weights in VRAM, n-gram table read on demand from the mapped file in system RAM."
+      "description": "Unsloth's documented low-memory placement: weights in VRAM, n-gram table read on demand from the mapped file in system RAM."
     },
     {
       "id": "llamacpp-iq2m-unsloth-mtp2",
@@ -184,42 +184,6 @@
       "description": "As llamacpp-iq2m-unsloth, plus MTP speculative decoding with draft depth 2."
     },
     {
-      "id": "llamacpp-iq2m-all-vram-mtp2",
-      "engine": "llama.cpp",
-      "served_model": "auto",
-      "layout": {
-        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "iq2m-main",
-        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "engram-iq4nl"
-      },
-      "args": [
-        "llama-server.exe",
-        "-m",
-        "{models}/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "{port}",
-        "-t",
-        "{threads}",
-        "-np",
-        "8",
-        "-c",
-        "196608",
-        "--no-webui",
-        "-ngl",
-        "all",
-        "--lazy-mode",
-        "off",
-        "--fit",
-        "off",
-        "--spec-type",
-        "draft-mtp",
-        "--spec-draft-n-max",
-        "2"
-      ],
-      "description": "Everything in VRAM, including the 11.5 GB n-gram table (26.6 GB of weights), with MTP depth 2."
-    },
-    {
       "id": "llamacpp-q4xl-unsloth",
       "engine": "llama.cpp",
       "served_model": "auto",
@@ -249,7 +213,7 @@
         "-ot",
         "per_layer_token_embd=CPU"
       ],
-      "description": "Q4 quality reference as published by Unsloth for the RTX 5090: experts in VRAM, n-gram table in system RAM."
+      "description": "Q4 with Unsloth's documented low-memory placement: experts in VRAM, n-gram table read on demand from the mapped file in system RAM."
     },
     {
       "id": "llamacpp-q4xl-unsloth-mtp2",
@@ -288,7 +252,7 @@
       "description": "As llamacpp-q4xl-unsloth, plus MTP speculative decoding with draft depth 2."
     },
     {
-      "id": "llamacpp-q4xl-ncpumoe16-mtp2",
+      "id": "llamacpp-q4xl-studio-flags",
       "engine": "llama.cpp",
       "served_model": "auto",
       "layout": {
@@ -303,28 +267,92 @@
         "127.0.0.1",
         "--port",
         "{port}",
-        "-t",
-        "{threads}",
-        "-np",
-        "8",
-        "-c",
-        "196608",
         "--no-webui",
-        "--lazy-mode",
-        "off",
-        "--n-cpu-moe",
-        "16",
+        "-t",
+        "2",
+        "-np",
+        "1",
+        "-c",
+        "181248",
+        "-ngl",
+        "-1",
         "--fit",
         "off",
+        "--flash-attn",
+        "on",
+        "--no-context-shift",
+        "--jinja",
         "--spec-type",
         "draft-mtp",
         "--spec-draft-n-max",
-        "2"
+        "2",
+        "--reasoning",
+        "on",
+        "--chat-template-kwargs",
+        "{\"preserve_thinking\": true}",
+        "--cache-ram",
+        "0",
+        "--ctx-checkpoints",
+        "0",
+        "--load-mode",
+        "none",
+        "--lazy-mode",
+        "off"
       ],
-      "description": "Trade: n-gram table in VRAM, experts of the first 16 layers in system RAM, computed by the CPU."
+      "description": "Unsloth Studio's own llama-server flags on this llama.cpp build: one slot, 2 threads, flash attention, whole model loaded (no mapping), no prompt cache in RAM, MTP depth 2."
     },
     {
-      "id": "llamacpp-q4xl-moecache-mtp2",
+      "id": "llamacpp-q4xl-studio-flags-np4",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "--no-webui",
+        "-t",
+        "2",
+        "-np",
+        "4",
+        "-c",
+        "131072",
+        "-ngl",
+        "-1",
+        "--fit",
+        "off",
+        "--flash-attn",
+        "on",
+        "--no-context-shift",
+        "--jinja",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2",
+        "--reasoning",
+        "on",
+        "--chat-template-kwargs",
+        "{\"preserve_thinking\": true}",
+        "--cache-ram",
+        "0",
+        "--ctx-checkpoints",
+        "0",
+        "--load-mode",
+        "none",
+        "--lazy-mode",
+        "off"
+      ],
+      "description": "As llamacpp-q4xl-studio-flags with 4 slots and 131072 tokens of context: does parallel decoding pay with these flags?"
+    },
+    {
+      "id": "llamacpp-q4xl-unsloth-mtp2-t2",
       "engine": "llama.cpp",
       "served_model": "auto",
       "layout": {
@@ -340,25 +368,24 @@
         "--port",
         "{port}",
         "-t",
-        "{threads}",
+        "2",
         "-np",
         "8",
         "-c",
         "196608",
         "--no-webui",
+        "--load-mode",
+        "mmap",
         "--lazy-mode",
-        "off",
-        "--cpu-moe",
-        "--moe-cache-mib",
-        "14000",
-        "--fit",
-        "off",
+        "on",
+        "-ot",
+        "per_layer_token_embd=CPU",
         "--spec-type",
         "draft-mtp",
         "--spec-draft-n-max",
         "2"
       ],
-      "description": "Trade: n-gram table in VRAM, all experts in system RAM with a 14 GB GPU expert cache for the hot ones."
+      "description": "As llamacpp-q4xl-unsloth-mtp2 with 2 CPU threads instead of one per core: does the thread count cause the slowdown at 2 to 4 parallel requests?"
     },
     {
       "id": "strata-q4xl",
@@ -374,6 +401,14 @@
         "launch",
         "--model-path",
         "{models}/UD-Q4_K_XL",
+        "--family",
+        "qwen4-35b-a3b",
+        "--model",
+        "UD-Q4_K_XL",
+        "--mtp",
+        "on",
+        "--vision",
+        "off",
         "--yes",
         "--no-tui",
         "--access",
@@ -386,7 +421,7 @@
         "launch",
         "--stop"
       ],
-      "description": "Strata with its own tuning: hot experts in VRAM, cold experts and the n-gram table in system RAM."
+      "description": "Strata's own Qwen4 path on Unsloth's UD-Q4_K_XL files: hot experts in VRAM, the rest and the n-gram table in system RAM, MTP on. The first start prepares about 27 GB of files."
     },
     {
       "id": "unsloth-iq2m",

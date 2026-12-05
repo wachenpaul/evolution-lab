@@ -119,6 +119,8 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(summary['valid'], summary['requests'])
         self.assertEqual(summary['requests'], 2 * 24 + 2 + 2)  # two sweep trials, decode, prefill
         self.assertIsNotNone(summary['single_stream_decode_tps'])
+        self.assertEqual(summary['decode_reasoning_chars'], len('Plan the rows.'))
+        self.assertGreater(summary['reasoning_chars_total'], 0)
         self.assertEqual(sorted(summary['aggregate_tps_by_concurrency']), ['1', '2'])
         self.assertNotIn('error', reports['launcher'])
         self.assertEqual(reports['launcher']['summary']['valid'], reports['launcher']['summary']['requests'])

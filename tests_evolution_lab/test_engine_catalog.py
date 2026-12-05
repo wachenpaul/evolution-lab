@@ -102,7 +102,12 @@ class CatalogTests(unittest.TestCase):
             args = list(profile.args)
             loopback = '127.0.0.1' in args or ('--access' in args and args[args.index('--access') + 1] == 'local')
             self.assertTrue(loopback, profile.id)
+            if profile.engine == 'strata':
+                # Strata recognises Qwen4 files only through its family path; with own files MTP must be asked for.
+                for flag, value in (('--family', 'qwen4-35b-a3b'), ('--model', 'UD-Q4_K_XL'), ('--mtp', 'on')):
+                    self.assertEqual(args[args.index(flag) + 1], value)
         self.assertEqual({profile.engine for profile in catalog.profiles}, {'llama.cpp', 'strata', 'unsloth'})
+        self.assertEqual(len(catalog.profiles), 10)
 
     def test_rejects_unpinned_or_unsafe_entries(self):
         changes = [

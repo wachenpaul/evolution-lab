@@ -72,6 +72,7 @@ class Handler(BaseHTTPRequestHandler):
             emit(finish='tool_calls')
             tokens = 12
         else:
+            emit({'reasoning_content': 'Plan the rows.'})
             text = answer(prompt)
             for line in text.splitlines(keepends=True):
                 emit({'content': line})
