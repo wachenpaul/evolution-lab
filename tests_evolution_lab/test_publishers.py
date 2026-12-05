@@ -12,7 +12,7 @@ from evolution_lab.evaluation import Split, Verdict
 from evolution_lab.fixture_agent import AgentBudget, AgentEvent
 from evolution_lab.metrics import HardwareSummary, MetricError, MetricStore, MetricWindow, project_window
 from evolution_lab.provider_protocol import ToolCall
-from evolution_lab.publishers import NvidiaSmi, RunTelemetry, parse_nvidia_smi
+from evolution_lab.publishers import NvidiaSmi, RunTelemetry, parse_nvidia_smi, smi_environment
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 from test_fixture_agent import FixtureModel, MODEL, reply
 
@@ -26,8 +26,9 @@ class Clock:
 
 
 class Completed:
-    def __init__(self, stdout=b'', returncode=0):
+    def __init__(self, stdout=b'', returncode=0, stderr=b''):
         self.stdout = stdout
+        self.stderr = stderr
         self.returncode = returncode
 
 
@@ -74,9 +75,25 @@ class NvidiaSmiTests(unittest.TestCase):
         self.assertIn('--format=csv,noheader,nounits', argv)
         self.assertTrue(options['capture_output'])
         self.assertNotIn('shell', options)
-        self.assertEqual(options['env'], {'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'})
-        for _ in range(4):
+        self.assertEqual(options['env'], smi_environment())
+        self.assertIsNone(smi.last_error)
+        for expected in ('exited with code 9', 'did not answer within 5 s', 'could not run (OSError)',
+                         'unexpected line'):
             self.assertIsNone(smi.read())
+            self.assertIn(expected, smi.last_error)
+
+    def test_failure_detail_is_one_bounded_line(self):
+        smi = gpu(ScriptedSmi(Completed(b'', 6, b'No devices were found\r\nmore\x1b[0m')))
+        self.assertIsNone(smi.read())
+        self.assertEqual(smi.last_error, 'nvidia-smi exited with code 6: No devices were found')
+
+    def test_windows_environment_keeps_what_programs_need_to_start(self):
+        self.assertEqual(smi_environment(windows=False), {'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'})
+        environ = {'SYSTEMROOT': 'C:\\Windows', 'windir': 'C:\\Windows', 'Path': 'C:\\Windows\\system32',
+                   'SystemDrive': 'C:', 'HF_TOKEN': 'secret', 'USERPROFILE': 'C:\\Users\\b'}
+        self.assertEqual(smi_environment(environ, windows=True),
+                         {'SystemRoot': 'C:\\Windows', 'windir': 'C:\\Windows', 'SystemDrive': 'C:',
+                          'PATH': 'C:\\Windows\\system32', 'LC_ALL': 'C'})
 
     def test_missing_tool_is_unavailable(self):
         smi = NvidiaSmi('evolution-lab-missing-nvidia-smi')

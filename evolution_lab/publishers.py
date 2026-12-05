@@ -180,6 +180,7 @@ class NvidiaSmi:
         self.gpu_index = gpu_index
         self._timeout = float(timeout_seconds)
         self._runner = runner
+        self.last_error: str | None = None
 
     @property
     def available(self) -> bool:
@@ -187,20 +188,58 @@ class NvidiaSmi:
 
     def read(self) -> GpuReading | None:
         if self.executable is None:
+            self.last_error = 'nvidia-smi was not found'
             return None
         argv = [self.executable, f'--id={self.gpu_index}', f'--query-gpu={",".join(_SMI_FIELDS)}',
                 '--format=csv,noheader,nounits']
         try:
             completed = self._runner(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=self._timeout,
-                                     env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'}, check=False)
-        except (OSError, subprocess.SubprocessError, ValueError):
+                                     env=smi_environment(), check=False)
+        except subprocess.TimeoutExpired:
+            self.last_error = f'nvidia-smi did not answer within {self._timeout:g} s'
+            return None
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            self.last_error = f'nvidia-smi could not run ({type(error).__name__})'
             return None
         if completed.returncode != 0 or type(completed.stdout) is not bytes:
+            self.last_error = f'nvidia-smi exited with code {completed.returncode}{_smi_detail(completed)}'
             return None
         try:
-            return parse_nvidia_smi(completed.stdout.decode('ascii'))
+            reading = parse_nvidia_smi(completed.stdout.decode('ascii'))
         except UnicodeDecodeError:
-            return None
+            reading = None
+        self.last_error = None if reading is not None else 'nvidia-smi printed an unexpected line'
+        return reading
+
+
+_WINDOWS_SMI_VARIABLES = ('SystemRoot', 'windir', 'SystemDrive', 'ProgramData', 'ProgramFiles', 'ProgramW6432',
+                          'CommonProgramFiles', 'TEMP', 'TMP', 'PATH')
+
+
+def smi_environment(environ=None, windows: bool | None = None) -> dict[str, str]:
+    """Return the small environment ``nvidia-smi`` runs with.
+
+    On POSIX a fixed search path suffices. Windows programs need ``SystemRoot``
+    and related variables to start at all (DLL loading, Winsock), and the
+    driver's ``nvidia-smi.exe`` finds ``nvml.dll`` through ``PATH``.
+    """
+    windows = os.name == 'nt' if windows is None else windows
+    if not windows:
+        return {'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'}
+    environ = os.environ if environ is None else environ
+    folded = {key.upper(): value for key, value in environ.items()}
+    kept = {name: folded[name.upper()] for name in _WINDOWS_SMI_VARIABLES if name.upper() in folded}
+    kept['LC_ALL'] = 'C'
+    return kept
+
+
+def _smi_detail(completed) -> str:
+    """Return a short, single-line hint from nvidia-smi's own output for diagnostics."""
+    for stream in (getattr(completed, 'stderr', None), completed.stdout):
+        if type(stream) is bytes and stream.strip():
+            line = stream.decode('ascii', 'replace').strip().splitlines()[0]
+            return ': ' + ''.join(ch if ch.isprintable() else '?' for ch in line)[:200]
+    return ''
 
 
 class _HardwareAccumulator:

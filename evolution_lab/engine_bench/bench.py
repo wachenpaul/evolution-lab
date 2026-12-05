@@ -291,7 +291,9 @@ class Benchmark:
                                           f'{error}; the reference runs only where the owner installed it')
         reading = self.gpu.read()
         if reading is None:
-            raise BenchError('nvidia-smi did not report the GPU; install or repair the NVIDIA driver first')
+            detail = getattr(self.gpu, 'last_error', None)
+            raise BenchError('nvidia-smi did not report the GPU' + (f' ({detail})' if detail else '')
+                             + '; check that nvidia-smi works in a terminal, otherwise repair the NVIDIA driver')
         facts['gpu_memory_used_mib'] = reading.memory_used_mib
         if None not in (reading.memory_total_mib, reading.memory_used_mib):
             free = reading.memory_total_mib - reading.memory_used_mib
@@ -457,7 +459,8 @@ def main(argv=None) -> int:
         catalog = load_catalog(args.catalog)
         profiles = [catalog.profile(name) for name in args.profile] if args.profile else list(catalog.profiles)
         bench = Benchmark(catalog, args.root, args.results / time.strftime('%Y%m%d-%H%M%S'), profiles=profiles,
-                          workloads=Workloads(repeats=args.repeats), gpu=NvidiaSmi(args.nvidia_smi))
+                          workloads=Workloads(repeats=args.repeats),
+                          gpu=NvidiaSmi(args.nvidia_smi, timeout_seconds=20))
         if args.command == 'plan':
             artifacts = catalog.artifacts_for(profiles)
             distinct = {artifact.sha256: artifact for artifact in artifacts.values()}
