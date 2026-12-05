@@ -21,9 +21,10 @@ from .run_manifest import SHA256
 
 
 _APPLICATION_ID = 0x454C4D52
-_MAX_REPORT_BYTES = 2 * 1024 * 1024
-_MAX_STORAGE_BYTES = 64 * 1024 * 1024
-_MAX_REVIEWS = 1000
+# Optional caps: ``None`` means unlimited (owner decision 2026-12-05).
+_MAX_REPORT_BYTES: int | None = None
+_MAX_STORAGE_BYTES: int | None = None
+_MAX_REVIEWS: int | None = None
 
 _SCHEMA = """CREATE TABLE mutation_reviews (
     id TEXT PRIMARY KEY,
@@ -89,7 +90,7 @@ def _serialize(report: SplitReport, split: Split) -> bytes:
                           sort_keys=True, ensure_ascii=True, allow_nan=False).encode('ascii')
     except (AttributeError, ValueError, TypeError) as error:
         raise ReviewError('invalid report data') from error
-    if len(body) > _MAX_REPORT_BYTES:
+    if _MAX_REPORT_BYTES is not None and len(body) > _MAX_REPORT_BYTES:
         raise ReviewError('report exceeds the byte limit')
     return body
 
@@ -140,9 +141,12 @@ class MutationReviewStore:
 
     @staticmethod
     def _check_capacity(db: sqlite3.Connection, more_bytes: int, *, new=False) -> None:
+        if _MAX_REVIEWS is None and _MAX_STORAGE_BYTES is None:
+            return
         rows, used = db.execute('SELECT COUNT(*), COALESCE(SUM(length(training) + '
                                 'COALESCE(length(holdout), 0)), 0) FROM mutation_reviews').fetchone()
-        if (new and rows >= _MAX_REVIEWS) or used + more_bytes > _MAX_STORAGE_BYTES:
+        if ((new and _MAX_REVIEWS is not None and rows >= _MAX_REVIEWS)
+                or (_MAX_STORAGE_BYTES is not None and used + more_bytes > _MAX_STORAGE_BYTES)):
             raise ReviewError('review store quota reached')
 
     def submit_training(self, report: SplitReport) -> TrainingReceipt:

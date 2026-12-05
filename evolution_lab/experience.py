@@ -20,12 +20,7 @@ from .evaluation import Split
 from .run_manifest import MAX_SAFE_INTEGER, SHA256
 
 
-MAX_TRACE_STEPS = 4_096
-MAX_TRAINING_STEPS = 20_000
-MAX_TRAINING_TRACES = 200
-MAX_SOURCE_SPANS = 16
-MAX_FINDINGS = 40
-MAX_SCRIPT_BYTES = 8_192
+MAX_SOURCE_SPANS = 16  # citations shown per finding; the full count stays in `occurrences`
 
 
 class Tool(Enum):
@@ -101,7 +96,7 @@ class Trace:
 
     def __post_init__(self):
         if (not _digest(self.sha256) or type(self.split) is not Split or type(self.approved) is not bool
-            or type(self.steps) is not tuple or len(self.steps) > MAX_TRACE_STEPS
+            or type(self.steps) is not tuple
             or any(type(step) is not ToolStep for step in self.steps)):
             raise ValueError('invalid typed trace')
         if any(before.event >= after.event for before, after in zip(self.steps, self.steps[1:])):
@@ -148,14 +143,12 @@ _FOLLOW_UP = {
 
 def script_ast_fingerprint(source: str) -> str:
     """Fingerprint a bounded Python AST from an approved training source without executing it."""
-    if type(source) is not str or len(source) > MAX_SCRIPT_BYTES or not source.strip():
-        raise ValueError('invalid or oversized Python source')
+    if type(source) is not str or not source.strip():
+        raise ValueError('invalid Python source')
     try:
-        if len(source.encode('utf-8')) > MAX_SCRIPT_BYTES:
-            raise ValueError('oversized UTF-8 input')
         canonical = ast.dump(ast.parse(source), include_attributes=False)
     except (SyntaxError, ValueError, RecursionError):
-        raise ValueError('invalid or oversized Python source') from None
+        raise ValueError('invalid Python source') from None
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
 
@@ -171,20 +164,18 @@ def _finding(kind, tools, error, occurrences):
                        len(ordered), math.fsum(seconds for _, seconds in ordered), validation, risk)
 
 
-def mine_experience(traces: Iterable[Trace], *, max_findings: int = MAX_FINDINGS) -> tuple[Opportunity, ...]:
+def mine_experience(traces: Iterable[Trace], *, max_findings: int | None = None) -> tuple[Opportunity, ...]:
     """Group cited observations. Observed duration never represents predicted savings."""
-    if type(max_findings) is not int or not 1 <= max_findings <= MAX_FINDINGS:
+    if max_findings is not None and (type(max_findings) is not int or max_findings < 1):
         raise ValueError('invalid experience result limit')
     approved = {}
-    step_count = 0
     for trace in traces:
         if type(trace) is not Trace:
             raise ValueError('typed trusted trace required')
         if trace.split is not Split.TRAIN or not trace.approved:
             continue
-        step_count += len(trace.steps)
-        if (trace.sha256 in approved or len(approved) >= MAX_TRAINING_TRACES or step_count > MAX_TRAINING_STEPS):
-            raise ValueError('duplicate trace or experience input limit exceeded')
+        if trace.sha256 in approved:
+            raise ValueError('duplicate trace')
         approved[trace.sha256] = trace
 
     repeated = defaultdict(list)

@@ -23,13 +23,10 @@ from typing import Callable
 
 from .artifacts import ArtifactInfo, ArtifactKind, validate_artifact
 from .evaluation import Split
-from .experience import ErrorClass, MAX_TRACE_STEPS, MAX_TRAINING_STEPS, Tool, ToolMetadata, ToolStep, Trace
+from .experience import ErrorClass, Tool, ToolMetadata, ToolStep, Trace
 from .run_manifest import MAX_SAFE_INTEGER, SHA256
 
 
-MAX_BLOB_BYTES = 16 * 1024 * 1024
-MAX_TOTAL_BLOB_BYTES = 4 * 1024 * 1024 * 1024
-MAX_EVENTS = 1_000_000
 MAX_PAGE = 200
 _APPLICATION_ID = 0x454C4152
 _SCHEMA_VERSION = 3
@@ -75,14 +72,15 @@ def _label(value):
 
 @dataclass(frozen=True, slots=True)
 class ArchiveLimits:
-    max_blob_bytes: int = 1024 * 1024
-    max_total_blob_bytes: int = 256 * 1024 * 1024
-    max_events: int = 100_000
+    """Optional storage caps. ``None`` (the default) means unlimited."""
+
+    max_blob_bytes: int | None = None
+    max_total_blob_bytes: int | None = None
+    max_events: int | None = None
 
     def __post_init__(self):
-        if (not _integer(self.max_blob_bytes, 1, MAX_BLOB_BYTES)
-            or not _integer(self.max_total_blob_bytes, self.max_blob_bytes, MAX_TOTAL_BLOB_BYTES)
-            or not _integer(self.max_events, 1, MAX_EVENTS)):
+        if any(value is not None and not _integer(value, 1)
+               for value in (self.max_blob_bytes, self.max_total_blob_bytes, self.max_events)):
             raise ValueError('invalid activity archive limits')
 
 
@@ -92,7 +90,7 @@ class BlobRef:
     size: int
 
     def __post_init__(self):
-        if type(self.sha256) is not str or not SHA256.fullmatch(self.sha256) or not _integer(self.size, 0, MAX_BLOB_BYTES):
+        if type(self.sha256) is not str or not SHA256.fullmatch(self.sha256) or not _integer(self.size, 0):
             raise ValueError('invalid activity blob reference')
 
 
@@ -355,7 +353,8 @@ class ActivityArchive:
         if type(payload) is BlobRef:
             self._read_verified_blob(db, payload)
             return payload
-        if type(payload) is not bytes or len(payload) > self._limits.max_blob_bytes:
+        limits = self._limits
+        if type(payload) is not bytes or (limits.max_blob_bytes is not None and len(payload) > limits.max_blob_bytes):
             raise ArchiveError('activity payload must be bounded immutable bytes or a blob reference')
         blob = BlobRef(hashlib.sha256(payload).hexdigest(), len(payload))
         existing = db.execute('SELECT 1 FROM blobs WHERE sha256 = ?', (blob.sha256,)).fetchone()
@@ -363,9 +362,10 @@ class ActivityArchive:
             if self._read_verified_blob(db, blob) != payload:
                 raise ArchiveError('activity blob hash collision')
             return blob
-        used = db.execute('SELECT blob_bytes FROM usage WHERE id = 1').fetchone()[0]
-        if used + blob.size > self._limits.max_total_blob_bytes:
-            raise ArchiveError('activity blob quota exceeded')
+        if limits.max_total_blob_bytes is not None:
+            used = db.execute('SELECT blob_bytes FROM usage WHERE id = 1').fetchone()[0]
+            if used + blob.size > limits.max_total_blob_bytes:
+                raise ArchiveError('activity blob quota exceeded')
         db.execute('INSERT INTO blobs (sha256, size, body) VALUES (?, ?, ?)', (blob.sha256, blob.size, payload))
         db.execute('UPDATE usage SET blob_bytes = blob_bytes + ?, blobs = blobs + 1 WHERE id = 1', (blob.size,))
         return blob
@@ -398,7 +398,7 @@ class ActivityArchive:
         occurred_at = float(occurred_at)
         with self._transaction(write=True) as db:
             sequence = db.execute('SELECT COALESCE(MAX(sequence), 0) + 1 FROM activities').fetchone()[0]
-            if sequence > self._limits.max_events:
+            if self._limits.max_events is not None and sequence > self._limits.max_events:
                 raise ArchiveError('activity event quota exceeded')
             self._bind_job(db, event)
             blob = self._publish_blob(db, payload)
@@ -514,27 +514,27 @@ class ActivityArchive:
         with self._transaction() as db:
             return self._read_verified_blob(db, blob)
 
-    def approved_traces(self, run_id: str, *, limit: int = 50) -> tuple[Trace, ...]:
-        """Build bounded, read-only experience input from published training metadata."""
-        _pagination(run_id, 0, limit)
+    def approved_traces(self, run_id: str, *, limit: int | None = None) -> tuple[Trace, ...]:
+        """Build read-only experience input from published training metadata, newest jobs first.
+
+        ``limit`` caps the number of jobs; ``None`` (the default) reads every approved job.
+        """
+        _pagination(run_id, 0, 1 if limit is None else limit)
         traces = []
-        counted = 0
         with self._transaction() as db:
             jobs = db.execute('''SELECT j.job_id FROM jobs j
                 WHERE j.run_id=? AND j.split=? AND j.training_approved=1
                 AND EXISTS (SELECT 1 FROM activities a JOIN experience_steps e ON a.sequence=e.sequence
                             WHERE a.run_id=j.run_id AND a.job_id=j.job_id)
-                ORDER BY j.terminal_sequence DESC LIMIT ?''', (run_id, Split.TRAIN.value, limit))
-            for job in jobs:
+                ORDER BY j.terminal_sequence DESC LIMIT ?''', (run_id, Split.TRAIN.value, -1 if limit is None else limit))
+            for job in jobs.fetchall():
                 rows = db.execute('''SELECT p.cursor, e.tool, e.seconds, e.subject_sha256, e.script_sha256, e.error
                     FROM training_publications p JOIN activities a ON a.sequence=p.sequence
                     LEFT JOIN experience_steps e ON a.sequence=e.sequence
-                    WHERE p.run_id=? AND a.split=? AND a.job_id=? AND a.kind=? ORDER BY p.cursor LIMIT ?''',
-                    (run_id, Split.TRAIN.value, job['job_id'], ActivityKind.TOOL_RESULT.value, MAX_TRACE_STEPS + 1)).fetchall()
-                if not rows or len(rows) > MAX_TRACE_STEPS or any(row['tool'] is None for row in rows):
+                    WHERE p.run_id=? AND a.split=? AND a.job_id=? AND a.kind=? ORDER BY p.cursor''',
+                    (run_id, Split.TRAIN.value, job['job_id'], ActivityKind.TOOL_RESULT.value)).fetchall()
+                if not rows or any(row['tool'] is None for row in rows):
                     continue
-                if counted + len(rows) > MAX_TRAINING_STEPS:
-                    break
                 steps = tuple(ToolStep(row['cursor'], Tool(row['tool']), row['seconds'], row['subject_sha256'],
                                        row['script_sha256'], ErrorClass(row['error']) if row['error'] else None)
                               for row in rows)
@@ -542,7 +542,6 @@ class ActivityArchive:
                 encoded = json.dumps(content, sort_keys=True, separators=(',', ':'), default=lambda item: item.value)
                 digest = hashlib.sha256(encoded.encode('ascii')).hexdigest()
                 traces.append(Trace(digest, Split.TRAIN, True, steps))
-                counted += len(steps)
         return tuple(traces)
 
     def usage(self) -> ArchiveUsage:

@@ -14,16 +14,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
-from .archive import MAX_BLOB_BYTES, MAX_TOTAL_BLOB_BYTES, _APPLICATION_ID, _ARTIFACT_SCHEMA, _EXPERIENCE_SCHEMA, _SCHEMA
+from .archive import _APPLICATION_ID, _ARTIFACT_SCHEMA, _EXPERIENCE_SCHEMA, _SCHEMA
 from .control import SCHEMA
 from .evaluation import Split
 from .run_manifest import SHA256
 
 
-MAX_BACKUP_BYTES = 256 * 1024 * 1024
-MAX_ACTIVITY_BACKUP_BYTES = MAX_TOTAL_BLOB_BYTES + 512 * 1024 * 1024
+# Optional caps: ``None`` means unlimited (owner decision 2026-12-05).
+MAX_BACKUP_BYTES: int | None = None
+MAX_ACTIVITY_BACKUP_BYTES: int | None = None
 _COPY_BLOCK_BYTES = 1024 * 1024
-_SQLITE_SECONDS = 30
+_SQLITE_SECONDS: float | None = None
 _SQLITE_BUSY_SECONDS = 0.25
 _SIDECARS = ('-wal', '-shm', '-journal')
 _SCHEMA_BEFORE_SCHEDULER = SCHEMA.replace(', scheduler_slots INTEGER CHECK(scheduler_slots > 0)', '')
@@ -71,9 +72,21 @@ def _require_fresh(path: Path) -> None:
         raise BackupError('archive destination or a SQLite sidecar already exists')
 
 
-def _check_file(path: Path, limit: int) -> None:
+def _deadline() -> float | None:
+    return None if _SQLITE_SECONDS is None else time.monotonic() + _SQLITE_SECONDS
+
+
+def _expired(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def _over(size: int, limit: int | None) -> bool:
+    return limit is not None and size > limit
+
+
+def _check_file(path: Path, limit: int | None) -> None:
     status = path.lstat()
-    if not stat.S_ISREG(status.st_mode) or not 1 <= status.st_size <= limit:
+    if not stat.S_ISREG(status.st_mode) or status.st_size < 1 or _over(status.st_size, limit):
         raise BackupError('archive input must be a regular, nonempty file within the size limit')
 
 
@@ -103,10 +116,11 @@ def _expected_schema(version: int) -> tuple:
 
 
 def _verify_sqlite(path: Path) -> int:
-    deadline = time.monotonic() + _SQLITE_SECONDS
+    deadline = _deadline()
     with closing(_open_readonly(path, standalone=True)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
-        db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+        if deadline is not None:
+            db.set_progress_handler(lambda: int(_expired(deadline)), 1000)
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if version not in (1, 2, 3) or _schema(db) != _expected_schema(version):
             raise BackupError('unsupported or unexpected control ledger schema')
@@ -122,10 +136,11 @@ def _verify_sqlite(path: Path) -> int:
 
 
 def _verify_activity_sqlite(path: Path) -> int:
-    deadline = time.monotonic() + _SQLITE_SECONDS
+    deadline = _deadline()
     with closing(_open_readonly(path, standalone=True)) as db, closing(sqlite3.connect(':memory:')) as reference:
         db.execute('PRAGMA trusted_schema=OFF')
-        db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+        if deadline is not None:
+            db.set_progress_handler(lambda: int(_expired(deadline)), 1000)
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if db.execute('PRAGMA application_id').fetchone()[0] != _APPLICATION_ID or version not in (1, 2, 3):
             raise BackupError('unsupported activity archive schema')
@@ -144,9 +159,8 @@ def _verify_activity_sqlite(path: Path) -> int:
         if inappropriate is not None:
             raise BackupError('activity backup has invalid training provenance')
         count = size = 0
-        for digest, declared_size, body in db.execute('''SELECT sha256,size,
-                CASE WHEN length(body) <= ? THEN body END FROM blobs''', (MAX_BLOB_BYTES,)):
-            if (time.monotonic() >= deadline or type(body) is not bytes or declared_size != len(body)
+        for digest, declared_size, body in db.execute('SELECT sha256,size,body FROM blobs'):
+            if (_expired(deadline) or type(body) is not bytes or declared_size != len(body)
                     or hashlib.sha256(body).hexdigest() != digest):
                 raise BackupError('activity blob integrity check failed')
             count += 1
@@ -156,7 +170,7 @@ def _verify_activity_sqlite(path: Path) -> int:
     return version
 
 
-def _backup_limit(activity: bool) -> int:
+def _backup_limit(activity: bool) -> int | None:
     return MAX_ACTIVITY_BACKUP_BYTES if activity else MAX_BACKUP_BYTES
 
 
@@ -184,7 +198,7 @@ def _check_digest(value: str) -> None:
         raise BackupError('archive verification requires a lowercase SHA-256 digest')
 
 
-def _copy_archive(original: Path, temporary: Path, limit: int) -> None:
+def _copy_archive(original: Path, temporary: Path, limit: int | None) -> None:
     _check_file(original, limit)
     if any(os.path.lexists(path) for path in _sidecars(original)):
         raise BackupError('archive input has a SQLite sidecar')
@@ -192,28 +206,28 @@ def _copy_archive(original: Path, temporary: Path, limit: int) -> None:
     with original.open('rb') as source, _private_file(temporary) as target:
         for block in iter(lambda: source.read(_COPY_BLOCK_BYTES), b''):
             size += len(block)
-            if size > limit:
+            if _over(size, limit):
                 raise BackupError('archive input exceeds the size limit')
             target.write(block)
 
 
-def _sqlite_snapshot(original: Path, temporary: Path, limit: int) -> None:
+def _sqlite_snapshot(original: Path, temporary: Path, limit: int | None) -> None:
     _check_file(original, limit)
     with _private_file(temporary):
         pass
-    deadline = time.monotonic() + _SQLITE_SECONDS
+    deadline = _deadline()
     with closing(_open_readonly(original)) as source, closing(sqlite3.connect(temporary)) as target:
         source.execute('PRAGMA trusted_schema=OFF')
         source.execute('BEGIN')
         page_size = source.execute('PRAGMA page_size').fetchone()[0]
         pages = source.execute('PRAGMA page_count').fetchone()[0]
-        if pages * page_size > limit:
+        if _over(pages * page_size, limit):
             raise BackupError('database exceeds the archive size limit')
 
         def check_progress(status, remaining, total):
-            if total * page_size > limit:
+            if _over(total * page_size, limit):
                 raise BackupError('control ledger exceeds the archive size limit')
-            if time.monotonic() >= deadline:
+            if _expired(deadline):
                 raise BackupError('SQLite backup exceeded its deadline')
 
         source.backup(target, pages=64, progress=check_progress, sleep=0.01)

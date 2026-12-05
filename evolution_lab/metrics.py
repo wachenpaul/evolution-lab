@@ -22,10 +22,6 @@ WINDOW_WIDTHS = {'5m': 300, '15m': 900, '1h': 3600, 'run': None}
 IDENTIFIER = re.compile(r'[A-Za-z0-9_.-]{1,128}')
 MAX_OFFSET_S = 2**32
 MAX_TIMESTAMP_S = 2**40
-MAX_TOKEN_POINTS = 4096
-MAX_RUN_RECORDS = 8192
-MAX_ARCHIVE_RECORDS = 65_536
-MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_HISTORY_WINDOWS = 60
 APPLICATION_ID = 0x454C4D54
 SCHEMA_VERSION = 1
@@ -124,7 +120,7 @@ class RequestMeasurement:
 
     def _validate_token_points(self):
         points = self.token_points
-        if type(points) is not tuple or len(points) > MAX_TOKEN_POINTS:
+        if type(points) is not tuple:
             raise MetricError('invalid token point sequence')
         previous = -1
         for point in points:
@@ -452,14 +448,16 @@ def _decode_verification(data):
 class MetricStore:
     """Append-only metric evidence and immutable window projections in SQLite."""
 
-    def __init__(self, path: str | Path, *, max_records: int = MAX_ARCHIVE_RECORDS,
-                 max_run_records: int = MAX_RUN_RECORDS, max_bytes: int = MAX_ARCHIVE_BYTES):
+    def __init__(self, path: str | Path, *, max_records: int | None = None,
+                 max_run_records: int | None = None, max_bytes: int | None = None):
+        """Open the store. Each cap is optional; ``None`` (the default) means unlimited."""
         self.path = str(path)
         if not self.path or self.path == ':memory:':
             raise MetricError('a durable metric archive file is required')
-        _integer(max_records, 'archive record cap', minimum=1, maximum=MAX_ARCHIVE_RECORDS)
-        _integer(max_run_records, 'run record cap', minimum=1, maximum=MAX_RUN_RECORDS)
-        _integer(max_bytes, 'archive byte cap', minimum=1, maximum=MAX_ARCHIVE_BYTES)
+        for value, label in ((max_records, 'archive record cap'), (max_run_records, 'run record cap'),
+                             (max_bytes, 'archive byte cap')):
+            if value is not None:
+                _integer(value, label, minimum=1)
         self._max_records = max_records
         self._max_run_records = max_run_records
         self._max_bytes = max_bytes
@@ -501,10 +499,15 @@ class MetricStore:
                           (run_id, kind, record_id)).fetchone()
 
     def _append(self, db, run_id, kind, record_id, end_s, body):
-        count, used = db.execute('SELECT count(*), coalesce(sum(length(body)), 0) FROM metric_records').fetchone()
-        run_count = db.execute('SELECT count(*) FROM metric_records WHERE run_id=?', (run_id,)).fetchone()[0]
-        if count >= self._max_records or run_count >= self._max_run_records or used + len(body) > self._max_bytes:
-            raise MetricError('metric archive capacity reached')
+        if self._max_records is not None or self._max_bytes is not None:
+            count, used = db.execute('SELECT count(*), coalesce(sum(length(body)), 0) FROM metric_records').fetchone()
+            if ((self._max_records is not None and count >= self._max_records)
+                    or (self._max_bytes is not None and used + len(body) > self._max_bytes)):
+                raise MetricError('metric archive capacity reached')
+        if self._max_run_records is not None:
+            run_count = db.execute('SELECT count(*) FROM metric_records WHERE run_id=?', (run_id,)).fetchone()[0]
+            if run_count >= self._max_run_records:
+                raise MetricError('metric archive capacity reached')
         db.execute('INSERT INTO metric_records VALUES (?,?,?,?,?)', (run_id, kind, record_id, end_s, body))
 
     def _record(self, evidence, expected_type, kind, key, time_field):

@@ -47,6 +47,13 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(reopened.trusted_replay('run-1'), (first, second, third))
         self.assertEqual(reopened.read_blob(first.blob), original)
 
+    def test_default_archive_has_no_storage_cap(self):
+        archive = ActivityArchive(self.directory, clock=lambda: 100.0)
+        payload = bytes(range(256)) * (8 * 1024 + 1)
+        stored = archive.append(self.draft(), payload=payload)
+        self.assertEqual(archive.read_blob(stored.blob), payload)
+        self.assertGreater(stored.blob.size, 2 * 1024 * 1024)
+
     def test_refusal_is_atomic_for_missing_refs_wrong_size_and_over_quota(self):
         limited = ActivityArchive(self.directory, limits=ArchiveLimits(max_blob_bytes=4,
                                                                        max_total_blob_bytes=5, max_events=2))
