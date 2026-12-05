@@ -1,37 +1,21 @@
-import { Activity, Archive, Beaker, BookOpen, Boxes, ChevronRight, CircleHelp, LayoutGrid, Moon, Radio, RefreshCw, Settings2, SlidersHorizontal, Sun, Waypoints } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { AppSidebar, pageLabel } from '@/components/app-sidebar';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { LabApi, type Collection, type RunControl } from './api';
 import { ControlView } from './Control';
+import { LoopClient } from './loop/client';
+import { usePolled } from './loop/hooks';
+import { AgentPage } from './pages/agent-detail';
+import { LivePage, TreePage } from './pages/agent-lists';
 import { useResource } from './resources';
+import { hrefs, parseRoute, type LegacyPage, type Route } from './route';
 import { Overview, LiveView, RecordsView, RuntimeView, SettingsView, type Theme } from './Views';
-import { Status } from './ui';
 
-const groups = [
-  { label: 'Workspace', pages: [
-    { id: 'overview', label: 'Overview', icon: LayoutGrid },
-    { id: 'live', label: 'Live session', icon: Radio },
-    { id: 'artifacts', label: 'Artifacts', icon: Archive },
-  ] },
-  { label: 'Research', pages: [
-    { id: 'evolution', label: 'Evolution', icon: Waypoints },
-    { id: 'benchmarks', label: 'Benchmarks', icon: BookOpen },
-    { id: 'capabilities', label: 'Capabilities', icon: Boxes },
-  ] },
-  { label: 'System', pages: [
-    { id: 'control', label: 'Experiment control', icon: SlidersHorizontal },
-    { id: 'runtime', label: 'Runtime', icon: Activity },
-    { id: 'settings', label: 'Settings', icon: Settings2 },
-  ] },
-] as const;
-type Page = (typeof groups)[number]['pages'][number]['id'];
-
-function readPage(): Page {
-  const hash = window.location.hash.replace(/^#\/?/, '');
-  for (const group of groups) {
-    for (const page of group.pages) if (page.id === hash) return page.id;
-  }
-  return 'overview';
-}
+function readRoute(): Route { return parseRoute(window.location.hash); }
 
 function initialTheme(): Theme {
   try {
@@ -53,6 +37,7 @@ function useTheme() {
   const effective = theme === 'system' ? darkSystem ? 'dark' : 'light' : theme;
   useEffect(() => {
     document.documentElement.dataset.theme = effective;
+    document.documentElement.classList.toggle('dark', effective === 'dark');
     try { localStorage.setItem('evolution-lab.theme', theme); } catch { /* No persistent preference. */ }
   }, [effective, theme]);
   return { theme, effective, setTheme };
@@ -81,7 +66,8 @@ function useCurrentRun(api: LabApi, id: string | null, revision: number) {
 }
 
 function Dashboard({ api, tokenConfigured, onToken }: { api: LabApi; tokenConfigured: boolean; onToken: (token: string) => void }) {
-  const [page, setPage] = useState(readPage);
+  const [route, setRoute] = useState(readRoute);
+  const client = useMemo(() => new LoopClient(api), [api]);
   const [refresh, setRefresh] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ack, setAck] = useState<RunControl | null>(null);
@@ -105,22 +91,30 @@ function Dashboard({ api, tokenConfigured, onToken }: { api: LabApi; tokenConfig
   const run = control?.error ? null : confirmed ?? fromList;
   const canAct = Boolean(run && tokenConfigured && health.data && confirmed && !control?.error);
   const status = health.data ? 'Connected' : health.pending ? 'Connecting' : 'Unavailable';
-  const group = groups.find((candidate) => candidate.pages.some(({ id }) => id === page))!;
-  const pageLabel = group.pages.find(({ id }) => id === page)!.label;
+  const loopRuns = usePolled((signal) => client.runs(signal), 'runs', 5000);
+  const loopRunList = loopRuns.data?.items ?? [];
+  const routeRun = route.kind === 'tree' || route.kind === 'live' || route.kind === 'agent' ? route.run : null;
+  const [lastLoopRun, setLastLoopRun] = useState<string | null>(null);
+  useEffect(() => { if (routeRun) setLastLoopRun(routeRun); }, [routeRun]);
+  const loopRunId = routeRun ?? lastLoopRun ?? loopRunList[0]?.id ?? null;
+  const loopRun = usePolled(loopRunId ? (signal) => client.run(loopRunId, signal) : null, `run|${loopRunId}`, 3000);
+  const loopSummary = loopRunList.find((item) => item.id === loopRunId);
+  const page: LegacyPage | null = route.kind === 'legacy' ? route.page : null;
+  const crumbs = breadcrumbs(route, loopRunId);
+  const heading = crumbs[crumbs.length - 1].label;
 
   useEffect(() => {
-    function update() { setPage(readPage()); }
+    function update() { setRoute(readRoute()); }
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
 
   useEffect(() => {
-    document.title = `${pageLabel} · Evolution Lab`;
-  }, [pageLabel]);
+    document.title = `${heading} · Evolution Lab`;
+  }, [heading]);
 
-  function navigate(next: Page) {
-    if (next === page) return;
-    setPage(next);
+  function navigate(next: LegacyPage) {
+    if (page === next) return;
     window.location.hash = `/${next}`;
     window.scrollTo(0, 0);
   }
@@ -154,60 +148,69 @@ function Dashboard({ api, tokenConfigured, onToken }: { api: LabApi; tokenConfig
   const profile = { api, run, refresh, openSettings };
   const runOptions = runId && !listed.some(({ id }) => id === runId) ? [{ id: runId }, ...listed] : listed;
 
-  return <div className="workbench">
-    <a className="skip-link" href="#workspace-main" onClick={(event) => {
+  const loopSection = route.kind !== 'legacy';
+  return <TooltipProvider><SidebarProvider className="h-svh">
+    <a className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2" href="#workspace-main" onClick={(event) => {
       event.preventDefault();
       document.getElementById('workspace-main')?.focus();
     }}>Skip to workspace</a>
-    <aside className="sidebar">
-      <a className="brand" href="#/overview" aria-label="Evolution Lab overview" onClick={(event) => { event.preventDefault(); navigate('overview'); }}>
-        <span className="brand-symbol" aria-hidden="true"><Beaker size={23} strokeWidth={1.7} /></span>
-        <span className="brand-text"><strong>Evolution Lab</strong><small>Research workspace</small></span>
-      </a>
-      <nav aria-label="Workspace navigation">
-        {groups.map((item) => <div className="nav-group" key={item.label}>
-          <div className="eyebrow nav-heading">{item.label}</div>
-          {item.pages.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} aria-label={label} title={label}
-            aria-current={page === id ? 'page' : undefined} onClick={(event) => { event.preventDefault(); navigate(id); }}>
-            <Icon size={17} strokeWidth={1.75} /><span>{label}</span>
-          </a>)}
-        </div>)}
-      </nav>
-      <div className="sidebar-foot">
-        <span className="connection-icon" aria-hidden="true"><CircleHelp size={17} /></span>
-        <div><strong>Local API</strong><Status value={status} /></div>
-      </div>
-    </aside>
-    <div className="workspace">
-      <header className="topbar">
-        <div className="breadcrumbs"><span>{group.label}</span><ChevronRight size={14} aria-hidden="true" /><strong>{pageLabel}</strong></div>
-        <div className="row topbar-actions">
-          <label className="run-picker"><span className="eyebrow">Run</span><select aria-label="Selected run" value={runId ?? ''}
-            disabled={!runOptions.length} onChange={(event) => setSelectedId(event.target.value)}>
-            {!runOptions.length && <option value="">No runs available</option>}
-            {runOptions.map(({ id }) => <option value={id} key={id}>{id}</option>)}
-          </select></label>
-          <button type="button" className="icon-button topbar-button" title="Refresh data" aria-label="Refresh data" onClick={requestRefresh}><RefreshCw size={17} /></button>
-          <button type="button" className="icon-button topbar-button" title={`Switch to ${effective === 'dark' ? 'light' : 'dark'} theme`}
+    <AppSidebar route={route} runs={loopRunList} runId={loopRunId} run={loopRun.data} status={status} />
+    <SidebarInset className="min-w-0 overflow-hidden">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <SidebarTrigger className="-ml-1" />
+        <Breadcrumb className="min-w-0 flex-1"><BreadcrumbList>
+          {crumbs.map((crumb, index) => <Fragment key={index}>
+            {index > 0 && <BreadcrumbSeparator />}
+            <BreadcrumbItem>{index === crumbs.length - 1 || !crumb.href
+              ? <BreadcrumbPage className={crumb.mono ? 'font-mono' : undefined}>{crumb.label}</BreadcrumbPage>
+              : <BreadcrumbLink href={crumb.href} className={crumb.mono ? 'font-mono' : undefined}>{crumb.label}</BreadcrumbLink>}</BreadcrumbItem>
+          </Fragment>)}
+        </BreadcrumbList></Breadcrumb>
+        <div className="flex items-center gap-2">
+          {!loopSection && <label className="flex items-center gap-2 text-xs text-muted-foreground"><span className="hidden uppercase tracking-wider sm:inline">Run</span>
+            <select aria-label="Selected run" value={runId ?? ''} disabled={!runOptions.length} onChange={(event) => setSelectedId(event.target.value)}
+              className="h-8 w-40 max-w-full rounded-md border bg-background px-2 text-sm text-foreground">
+              {!runOptions.length && <option value="">No runs available</option>}
+              {runOptions.map(({ id }) => <option value={id} key={id}>{id}</option>)}
+            </select></label>}
+          {!loopSection && <Button variant="ghost" size="icon" title="Refresh data" aria-label="Refresh data" onClick={requestRefresh}><RefreshCw /></Button>}
+          <Button variant="ghost" size="icon" title={`Switch to ${effective === 'dark' ? 'light' : 'dark'} theme`}
             aria-label={`Switch to ${effective === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(effective === 'dark' ? 'light' : 'dark')}>
-            {effective === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+            {effective === 'dark' ? <Sun /> : <Moon />}
+          </Button>
         </div>
       </header>
-      <main id="workspace-main" className="content" tabIndex={-1}>
-        {page === 'overview' && <Overview {...profile} health={health.data} onSelectRun={setSelectedId} openControl={openControl}
-          runs={{ data: runs.data ? listed : null, error: runs.error, pending: runs.pending }}
-          hasMore={Boolean(cursor)} loadingMore={loadingMore} loadMore={loadMore} />}
-        {page === 'overview' && paginationError && <p className="notice warning" role="alert">Could not load additional runs. Refresh the archive or try again.</p>}
-        {page === 'control' && <ControlView {...profile} health={health.data} canAct={canAct} onAck={acknowledge} onRefresh={requestRefresh}
-          openLive={() => navigate('live')} openEvolution={() => navigate('evolution')} />}
-        {page === 'live' && <LiveView {...profile} openControl={openControl} />}
-        {page === 'runtime' && <RuntimeView {...profile} health={health.data} />}
-        {page === 'settings' && <SettingsView api={api} tokenConfigured={tokenConfigured} onToken={onToken} refresh={refresh} theme={theme} onTheme={setTheme} />}
-        {(page === 'evolution' || page === 'benchmarks' || page === 'capabilities' || page === 'artifacts') && <RecordsView {...profile} name={page} />}
+      <main id="workspace-main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
+        {route.kind === 'tree' && (loopRunId ? <TreePage run={loopRun.data} summary={loopSummary} />
+          : <div className="p-6 text-sm text-muted-foreground">{loopRuns.loading ? 'Loading runs…' : 'No DGM loop runs are available yet.'}</div>)}
+        {route.kind === 'live' && <LivePage client={client} run={loopRun.data} />}
+        {route.kind === 'agent' && <AgentPage key={`${route.run}|${route.agent}`} client={client} run={route.run} agent={route.agent} tab={route.tab} session={route.session} />}
+        {page && <div className="legacy"><div className="content">
+          {page === 'overview' && <Overview {...profile} health={health.data} onSelectRun={setSelectedId} openControl={openControl}
+            runs={{ data: runs.data ? listed : null, error: runs.error, pending: runs.pending }}
+            hasMore={Boolean(cursor)} loadingMore={loadingMore} loadMore={loadMore} />}
+          {page === 'overview' && paginationError && <p className="notice warning" role="alert">Could not load additional runs. Refresh the archive or try again.</p>}
+          {page === 'control' && <ControlView {...profile} health={health.data} canAct={canAct} onAck={acknowledge} onRefresh={requestRefresh}
+            openLive={() => navigate('live')} openEvolution={() => navigate('evolution')} />}
+          {page === 'live' && <LiveView {...profile} openControl={openControl} />}
+          {page === 'runtime' && <RuntimeView {...profile} health={health.data} />}
+          {page === 'settings' && <SettingsView api={api} tokenConfigured={tokenConfigured} onToken={onToken} refresh={refresh} theme={theme} onTheme={setTheme} />}
+          {(page === 'evolution' || page === 'benchmarks' || page === 'capabilities' || page === 'artifacts') && <RecordsView {...profile} name={page} />}
+        </div></div>}
       </main>
-    </div>
-  </div>;
+    </SidebarInset>
+  </SidebarProvider></TooltipProvider>;
+}
+
+type Crumb = { label: string; href?: string; mono?: boolean };
+function breadcrumbs(route: Route, run: string | null): Crumb[] {
+  if (route.kind === 'legacy') { const { group, label } = pageLabel(route.page); return [{ label: group }, { label }]; }
+  const base: Crumb[] = [{ label: 'Agents', href: run ? hrefs.tree(run) : undefined }];
+  if (route.kind === 'tree') return [...base, { label: 'Evolution tree' }];
+  if (route.kind === 'live') return [...base, { label: route.run, href: hrefs.tree(route.run), mono: true }, { label: 'Live now' }];
+  const tabs = { sessions: 'Sessions', 'self-improvement': 'Self-improvement', tools: 'Tools', environment: 'Environment', files: 'Files' } as const;
+  return [...base, { label: route.run, href: hrefs.tree(route.run), mono: true },
+    { label: route.agent, href: hrefs.agent(route.run, route.agent), mono: true }, { label: tabs[route.tab] }];
 }
 
 export default function App() {

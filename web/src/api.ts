@@ -53,6 +53,7 @@ export class LabApi {
   constructor(private readonly token: string) {}
 
   private async open(path: string, init?: RequestInit): Promise<Response> {
+    if (import.meta.env.VITE_DEMO === '1') throw new ApiError(0);
     const headers = new Headers(init?.headers);
     if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -78,6 +79,11 @@ export class LabApi {
       body: JSON.stringify(data),
     });
     return response.json();
+  }
+
+  /** Read-only GET under /api/v1 using the same token and timeout handling as every other call. */
+  getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.read<T>(path, signal);
   }
 
   private runPath(runId: string) {

@@ -102,7 +102,7 @@ function MetricCanvas({ points }: { points: Metric[] }) {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || !known.length) return;
-    const styleRoot = document.documentElement;
+    const styleRoot = canvas;
     function draw() {
       if (!canvas) return;
       const { width, height } = canvas.getBoundingClientRect();
@@ -151,7 +151,7 @@ function MetricCanvas({ points }: { points: Metric[] }) {
     const size = new ResizeObserver(draw);
     size.observe(canvas);
     const theme = new MutationObserver(draw);
-    theme.observe(styleRoot, { attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, { attributeFilter: ['data-theme', 'class'] });
     draw();
     return () => { size.disconnect(); theme.disconnect(); };
   });
