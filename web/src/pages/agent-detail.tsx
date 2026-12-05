@@ -38,32 +38,87 @@ function Fold({ label, icon, children }: { label: ReactNode; icon?: ReactNode; c
 
 /* ---------- Sessions ---------- */
 
-const SPLIT_LABEL: Record<string, string> = { train: 'training', validation: 'validation' };
+const SPLIT_TITLE: Record<string, string> = { train: 'Training', validation: 'Validation' };
 const SPLIT_HINT: Record<string, string> = {
   train: 'Counts for the score; the self-improvement diagnosis may study it',
   validation: 'Counts for the score only; never shown to self-improvement',
 };
 
+function PassBadge({ passed }: { passed?: boolean | null }) {
+  if (passed == null) return null;
+  return passed
+    ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"><CircleCheck />pass</Badge>
+    : <Badge variant="outline" className="border-red-500/50 text-red-600 dark:text-red-400"><CircleX />fail</Badge>;
+}
+
+function Rounds({ session }: { session: SessionSummary }) {
+  return session.limit != null ? <span className="tabular-nums">{session.rounds ?? 0}/{session.limit} rounds</span> : null;
+}
+
+type TaskGroup = { key: string; title: string; level?: string; variant?: number; items: SessionSummary[] };
+
+/** One group per task (family, level, variant) holding its training and validation sessions. */
+function groupTasks(sessions: SessionSummary[]): TaskGroup[] {
+  const groups = new Map<string, TaskGroup>();
+  for (const session of sessions) {
+    const key = session.split ? session.id.slice(0, -(session.split.length + 1)) : session.id;
+    const group = groups.get(key) ?? { key, title: session.title, level: session.level, variant: session.variant, items: [] };
+    group.items.push(session);
+    groups.set(key, group);
+  }
+  const order = (item: SessionSummary) => (item.split === 'train' ? 0 : item.split === 'validation' ? 1 : 2);
+  return [...groups.values()].map((group) => ({ ...group, items: group.items.sort((a, b) => order(a) - order(b)) }));
+}
+
+function TaskGroupRow({ run, agent, group, selected }: { run: string; agent: string; group: TaskGroup; selected: string | null }) {
+  const containsSelected = group.items.some((item) => item.id === selected);
+  const [open, setOpen] = useState(containsSelected);
+  const live = group.items.some((item) => item.live);
+  const done = group.items.filter((item) => item.passed != null);
+  const passed = done.filter((item) => item.passed).length;
+  return <div>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={group.key}
+      className={cn('flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60', containsSelected && !open && 'bg-muted')}>
+      <span className="flex items-center gap-2">
+        <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+        {live && <PulseDot />}
+        <span className="min-w-0 flex-1 truncate font-medium">{group.title}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5 pl-5.5 text-xs text-muted-foreground">
+        {group.level && <Badge variant="outline" title="Difficulty level">{group.level}</Badge>}
+        {group.variant != null && group.variant > 1 && <Badge variant="outline">variant {group.variant}</Badge>}
+        {done.length > 0 && <span className="tabular-nums">{passed}/{done.length} passed</span>}
+      </span>
+    </button>
+    {open && <div className="mt-1 ml-5 flex flex-col gap-1 border-l pl-2">
+      {group.items.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} title={session.id}
+        aria-current={selected === session.id ? 'page' : undefined}
+        className={cn('flex flex-col gap-1 rounded-lg px-3 py-1.5 text-sm transition-colors hover:bg-muted/60', selected === session.id && 'bg-muted')}>
+        <span className="flex items-center gap-2">
+          {session.live && <PulseDot />}
+          <span className="min-w-0 flex-1 truncate" title={session.split ? SPLIT_HINT[session.split] : undefined}>
+            {session.split ? SPLIT_TITLE[session.split] ?? session.split : session.title}
+          </span>
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><PassBadge passed={session.passed} /><Rounds session={session} /></span>
+      </a>)}
+    </div>}
+  </div>;
+}
+
 function SessionList({ run, agent, sessions, selected }: { run: string; agent: string; sessions: SessionSummary[]; selected: string | null }) {
+  const improve = sessions.filter((item) => item.kind === 'self_improvement');
+  const groups = groupTasks(sessions.filter((item) => item.kind !== 'self_improvement'));
   return <nav aria-label="Sessions" className="flex max-h-48 shrink-0 flex-col gap-1 overflow-y-auto border-b p-2 md:max-h-none md:w-72 md:border-r md:border-b-0">
-    {sessions.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} aria-current={selected === session.id ? 'page' : undefined}
+    {improve.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} aria-current={selected === session.id ? 'page' : undefined}
       className={cn('flex flex-col gap-1 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted/60', selected === session.id && 'bg-muted')}>
       <span className="flex items-center gap-2">
         {session.live && <PulseDot />}
-        <span className="min-w-0 flex-1 truncate font-medium" title={session.id}>{session.title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{session.title}</span>
       </span>
-      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        {session.kind === 'self_improvement' ? <Badge variant="secondary"><Lightbulb />self-improvement</Badge> : <>
-          {session.passed != null && (session.passed
-            ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"><CircleCheck />pass</Badge>
-            : <Badge variant="outline" className="border-red-500/50 text-red-600 dark:text-red-400"><CircleX />fail</Badge>)}
-          {session.level && <Badge variant="outline" title="Difficulty level">{session.level}</Badge>}
-          {session.split && <Badge variant="outline" title={SPLIT_HINT[session.split]}>{SPLIT_LABEL[session.split] ?? session.split}</Badge>}
-          {session.variant != null && session.variant > 1 && <Badge variant="outline">variant {session.variant}</Badge>}
-        </>}
-        {session.limit != null && <span className="tabular-nums">{session.rounds ?? 0}/{session.limit} rounds</span>}
-      </span>
+      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><Badge variant="secondary"><Lightbulb />self-improvement</Badge><Rounds session={session} /></span>
     </a>)}
+    {groups.map((group) => <TaskGroupRow key={group.key} run={run} agent={agent} group={group} selected={selected} />)}
   </nav>;
 }
 
