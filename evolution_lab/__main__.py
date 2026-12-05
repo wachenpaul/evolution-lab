@@ -77,6 +77,15 @@ def _parser():
     context.add_argument('--context', type=Path, required=True)
     capability_context = commands.add_parser('prepare-capability-image', help='build the reviewed capability fixture context offline')
     capability_context.add_argument('--context', type=Path, required=True)
+    coding_context = commands.add_parser('prepare-coding-image', help='prepare a reviewed native coding reference image context')
+    coding_context.add_argument('--context', type=Path, required=True)
+    coding_context.add_argument('--candidate-source', type=Path)
+    coding_context.add_argument('--candidate-sha256')
+    from .coding_job import FAMILIES
+    coding_pin = commands.add_parser('coding-fixture-spec', help='print a pinned coding reference specification')
+    coding_pin.add_argument('--image-id', required=True)
+    coding_pin.add_argument('--family', choices=FAMILIES, required=True)
+    coding_pin.add_argument('--candidate-sha256')
     fixture_spec = commands.add_parser('snapshot-fixture-spec', help='print one fixture specification for a pinned image')
     fixture_spec.add_argument('--image-id', required=True)
     batch_spec = commands.add_parser('snapshot-batch-spec', help='print the fixed snapshot batch specification')
@@ -85,7 +94,7 @@ def _parser():
     capability_spec.add_argument('--image-id', required=True)
     capability_spec.add_argument('--pilot', required=True)
     for mode, command in (('snapshot', 'execute-snapshot-fixture'), ('capability', 'execute-capability-fixture'),
-                          ('snapshot batch', 'execute-snapshot-batch')):
+                          ('snapshot batch', 'execute-snapshot-batch'), ('coding reference', 'execute-coding-fixture')):
         execution = commands.add_parser(command, help=f'execute a reviewed {mode} for an approved run')
         execution.add_argument('--db', type=Path, required=True)
         execution.add_argument('--run', required=True)
@@ -96,6 +105,9 @@ def _parser():
         execution.add_argument('--confirm-fixture', action='store_true')
         if mode == 'capability':
             execution.add_argument('--pilot', required=True)
+        if mode == 'coding reference':
+            execution.add_argument('--family', choices=FAMILIES, required=True)
+            execution.add_argument('--candidate-sha256')
 
     backup = commands.add_parser('backup', help='create a new local SQLite backup')
     backup_source = backup.add_mutually_exclusive_group(required=True)
@@ -268,6 +280,10 @@ def _execute_approved_fixture(args):
         job = reference_batch()
         candidate, steps, execute = CANDIDATE_SHA256, len(job.jobs), execute_snapshot_batch
         slots = job.slots
+    elif args.command == 'execute-coding-fixture':
+        from .coding_job import execute_coding_job, training_coding_job
+        job = training_coding_job(args.family, args.candidate_sha256)
+        candidate, steps, execute = job.candidate_sha256, 1, execute_coding_job
     else:
         from .snapshot_fixture_image import CANDIDATE_SHA256, reference_job
         from .snapshot_job import execute_snapshot_job
@@ -336,6 +352,15 @@ def main(argv=None):
             from .capability_pilot import prepare_capability_context
             _write(prepare_capability_context(args.context))
             return 0
+        if args.command == 'prepare-coding-image':
+            from .coding_image import prepare_coding_context
+            _write(prepare_coding_context(args.context, source=args.candidate_source, expected_sha256=args.candidate_sha256))
+            return 0
+        if args.command == 'coding-fixture-spec':
+            from .coding_job import coding_spec, training_coding_job
+            from .sandbox import PinnedSandboxImage
+            _write(coding_spec(training_coding_job(args.family, args.candidate_sha256), PinnedSandboxImage(args.image_id)))
+            return 0
         if args.command == 'snapshot-fixture-spec':
             from .sandbox import PinnedSandboxImage
             from .snapshot_fixture_image import fixture_spec
@@ -351,7 +376,7 @@ def main(argv=None):
             from .sandbox import PinnedSandboxImage
             _write(pilot_spec(reference_pilot(args.pilot), PinnedSandboxImage(args.image_id)))
             return 0
-        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture', 'execute-snapshot-batch'):
+        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture', 'execute-snapshot-batch', 'execute-coding-fixture'):
             return _execute_approved_fixture(args)
         if args.command == 'api-schema':
             from .api import create_app

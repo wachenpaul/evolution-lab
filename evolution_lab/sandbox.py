@@ -21,6 +21,7 @@ class SandboxError(ValueError):
 
 
 _FIXTURE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}')
+CODING_SOURCE_LABEL = 'org.evolution-lab.coding-source-sha256'
 _INPUT_BYTES = 16_384
 _ENTRYPOINT = '/usr/local/bin/evolution-lab-fixture'
 _WORKDIR = '/work'
@@ -58,12 +59,16 @@ class FixtureRequest:
     case_id: str
     inputs: tuple[tuple[str, Scalar], ...] = field(default=(), repr=False)
     stdin: bytes = field(init=False, repr=False)
+    coding_source_sha256: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if type(self.case_id) is not str or not _FIXTURE_NAME.fullmatch(self.case_id):
             raise SandboxError('invalid fixture case ID')
         if type(self.inputs) is not tuple or len(self.inputs) > 32:
             raise SandboxError('fixture inputs require an immutable scalar list')
+        if self.coding_source_sha256 is not None and (type(self.coding_source_sha256) is not str
+                                                      or not SHA256.fullmatch(self.coding_source_sha256)):
+            raise SandboxError('invalid coding source digest')
         members = {}
         for item in self.inputs:
             if type(item) is not tuple or len(item) != 2:
@@ -157,6 +162,10 @@ def prepare_fixture(image: PinnedSandboxImage, request: FixtureRequest, inspecte
     _expect(inspection, Id=image.image_id, Os='linux', Architecture='amd64')
     config = _section(inspection.get('Config'), 'image config')
     _verify_config(config)
+    if request.coding_source_sha256 is not None:
+        labels = config.get('Labels')
+        if type(labels) is not dict or labels.get(CODING_SOURCE_LABEL) != request.coding_source_sha256:
+            raise SandboxError('coding image source digest differs from its reviewed manifest')
     if config.get('Healthcheck') not in (None, {'Test': ['NONE']}):
         raise SandboxError('fixture image has an active health check')
     return plan

@@ -54,8 +54,15 @@ or invalid actions, unavailable calendar slots and edits after local review.
 python -m unittest discover -s tests_evolution_lab -p test_benchmarks.py -v
 ```
 
-Sandboxed candidate browser execution, executable coding artifacts, external suite adapters,
-worker isolation and calibrated difficulty remain separate acceptance work.
+Sandboxed candidate browser execution, licensed external dataset pilots and difficulty calibration remain open.
+
+## Native coding fixture
+
+The tags and invoice references run as normal Python programs in a pinned scratch image. The supervisor sends the challenge input and verifies the returned JSON independently after confirming worker cleanup. Expected results remain outside the container. A locked evaluation uses the protected archive projection.
+
+On Debian-compatible Linux/amd64 with CPython 3.13 installed under `/usr`, run `python -m evolution_lab prepare-coding-image --context results/coding-image`. This prepares a fixed offline build context and prints source, runtime and recipe digests. Build it with the existing [fixture image workflow](SANDBOX.md). Use `coding-fixture-spec --family normalize-tags --image-id IMAGE_ID` for the expected manifest pins, or select `invoice-calculator`. Once the matching trusted ledger run has independent preflight approval and an explicit Start, run `execute-coding-fixture` with the same family, image and operator options as the snapshot fixture.
+
+For standalone source reviewed and authorized by the operator, add `--candidate-source PATH --candidate-sha256 DIGEST` to image preparation and pass that digest to the specification and execution commands. Preparation copies the pinned source as data using the fixed recipe. Review the final immutable image and its source label before approving the run. The build remains local. Distribution would require review of the bundled Python and Debian runtime terms.
 
 ## Local browser surface
 

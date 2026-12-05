@@ -17,8 +17,12 @@ import unittest
 from evolution_lab.__main__ import main
 from evolution_lab.archive import ActivityArchive
 from evolution_lab.backup import create_backup, restore_backup
+from evolution_lab.benchmarks import Difficulty, Family
 from evolution_lab.capabilities import CapabilityKey
 from evolution_lab.capability_pilot import CapabilityPilotOutcome, Operation, PILOT_NAMES, execute_capability_pilot, prepare_capability_context, reference_pilot
+from evolution_lab.coding_image import prepare_coding_context
+from evolution_lab.coding_fixtures import generate_coding_case
+from evolution_lab.coding_job import CodingJob, CodingOutcome, FAMILIES, execute_coding_job, training_coding_job
 from evolution_lab.control import ControlLedger
 from evolution_lab.docker_backend import LocalDockerBackend, _run_command
 from evolution_lab.evaluation import Split
@@ -95,6 +99,37 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
 
     def build_guard(self):
         return self.build('guard', lambda path: build_static_fixture_context(path, FIXTURE_SOURCES / 'guard-fixture' / 'worker.c'))
+
+    def test_native_coding_reference_is_scored_outside_the_container(self):
+        image = self.build('coding', prepare_coding_context)
+        for family in FAMILIES:
+            with self.subTest(family=family):
+                job = training_coding_job(family)
+                self.approved_run(family, image, job, job.candidate_sha256, 1)
+                self.execute('coding', family, image, '--family', family)
+                entry, = self.archive.artifacts(family)
+                _, data = self.archive.read_artifact(family, entry.id)
+                report = json.loads(data)
+                self.assertEqual((report['verdict'], report['score']), ('pass', 1.0))
+                self.assertEqual(report['manifest_sha256'], self.ledger.view(family)['manifest_hash'])
+                self.assertEqual(self.archive.replay_training(family), ())
+
+    def test_native_coding_candidate_failure_stays_in_protected_archive(self):
+        candidate = self.work / 'reviewed.py'
+        candidate.write_text('def tags(values):\n    return []\n\ndef invoice(example):\n    return 0\n', encoding='ascii')
+        source_sha = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        image = self.build('reviewed-coding', lambda path: prepare_coding_context(path, source=candidate,
+                                                                                expected_sha256=source_sha))
+        case = generate_coding_case(Family.INVOICE_CALCULATOR, Difficulty.L3, 73, Split.LOCKED_HOLDOUT)
+        job = CodingJob(case, source_sha)
+        manifest, approval = self.approved_run('protected-coding', image, job, source_sha, 1)
+        result = execute_coding_job(self.ledger, 'protected-coding', manifest, job, approval, self.backend, archive=self.archive)
+        self.assertEqual(result.outcome, CodingOutcome.FAILED)
+        self.assertEqual(result.evaluation.score, 0.0)
+        self.assertEqual(self.ledger.view('protected-coding')['active_or_unknown_jobs'], 0)
+        self.assertEqual(self.archive.artifacts('protected-coding'), ())
+        self.assertEqual(self.archive.replay_training('protected-coding'), ())
+        self.assertEqual(len(self.archive.trusted_replay('protected-coding')), 2)
 
     def test_snapshot_batch_runs_both_pinned_jobs_through_the_operator_command(self):
         image = self.build('snapshot-batch', prepare_image_context)

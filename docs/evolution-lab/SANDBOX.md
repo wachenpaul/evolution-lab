@@ -35,13 +35,13 @@ The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after con
 
 ## Docker software release checks
 
-From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to six source-built scratch-image checks.
+From an authorized Linux/amd64 development host with the local Docker socket, static C compiler and Debian-compatible CPython 3.13 runtime available, explicitly opt in to eight source-built scratch-image checks.
 
 ```sh
 EVOLUTION_LAB_CHECK_DOCKER=1 python -m unittest discover -s tests_evolution_lab -p test_docker_reference_integration.py -v
 ```
 
-The tests verify single-worker and two-worker snapshot evidence, capability evidence, stop before container start, and a stop while Docker independently observes two workers running in parallel. They check exact container removal, safe ledger settlement and separate backup and restore. A paired run verifies improvement between two fixed declarative candidates and confirms that approval requires independent locked evidence. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
+The tests verify single-worker and two-worker snapshot evidence, capability evidence, stop before container start, and a stop while Docker independently observes two workers running in parallel. They check exact container removal, safe ledger settlement and separate backup and restore. A paired run verifies improvement between two fixed declarative candidates and confirms that approval requires independent locked evidence. Native coding checks cover successful references and a deliberately faulty synthetic candidate in a protected split. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
 
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v
