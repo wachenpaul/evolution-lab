@@ -1,0 +1,3 @@
+{"id": "mini-sql", "title": "Mini SQL engine", "domain": "long_horizon", "split": "train",
+ "summary": "Build an in-memory SQL engine (parser, planner, executor) for a precisely specified SQLite-compatible subset.",
+ "case_timeout": 30, "timeout": 1800}
