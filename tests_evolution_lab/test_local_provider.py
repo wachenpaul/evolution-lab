@@ -5,9 +5,13 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from evolution_lab.agent_fixture_job import AgentFixtureJob, execute_agent_fixture_job
 from evolution_lab.benchmarks import CaseRequest, Difficulty, Family, generate_case
+from evolution_lab.control import ControlLedger
 from evolution_lab.evaluation import Split, Verdict
 from evolution_lab.fixture_agent import AgentBudget, AgentOutcome, evaluate_fixture
 from evolution_lab.local_provider import (
@@ -20,6 +24,7 @@ from evolution_lab.local_provider import (
     ReasoningField,
 )
 from evolution_lab.provider_protocol import FinishReason, ToolCall
+from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 
 
 MODEL = 'synthetic-model'
@@ -168,6 +173,25 @@ class LocalProviderTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 LocalProvider(url)
         LocalProvider('http://[::1]:9000/v1')
+
+    def test_ledger_admits_a_loopback_fixture_before_the_first_model_request(self):
+        self.server.mode = 'fixture_agent'
+        case = generate_case(CaseRequest(Family.ISSUE_TRIAGE, Difficulty.L1, 7, Split.TRAIN))
+        job = AgentFixtureJob('issue-fixture', case, MODEL, AgentBudget(3, 1, 100, 8, 2))
+        manifest = RunManifest('1' * 40, '2' * 64, '3' * 64, '4' * 64, job.sha256, '5' * 64,
+                               '6' * 64, 7, AdmissionBudget(100, 4, 1, 10))
+        approved = '7' * 64
+        with TemporaryDirectory() as work:
+            ledger = ControlLedger(Path(work) / 'ledger.db')
+            view = ledger.create('run', manifest=manifest, token_limit=100, step_limit=4, max_jobs=1, wall_seconds=10)
+            view = ledger.preflight('run', expected_revision=view['revision'], report_ref=approved, passed=True)
+            self.assertEqual(self.server.requests, [])
+            ledger.command('run', command_id='start', actor='reviewer', action='start', expected_revision=view['revision'],
+                           reason='Approved synthetic available tool')
+            result = execute_agent_fixture_job(ledger, 'run', manifest, job, approved, self.provider())
+            self.assertEqual((result.outcome, result.evaluation.verdict), (AgentOutcome.EVALUATED, Verdict.PASS))
+            self.assertEqual(ledger.jobs('run')[0]['tokens_used'], 20)
+            self.assertEqual(len(self.server.requests), 2)
 
     def test_request_response_and_no_proxy_or_dns(self):
         with (patch.dict('os.environ', {'HTTP_PROXY': 'http://127.0.0.1:1', 'NO_PROXY': ''}),

@@ -17,7 +17,7 @@ import time
 
 from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
 from .artifacts import ArtifactInfo, ArtifactKind
-from .control import ControlLedger
+from .control import ControlLedger, WorkerCancellation
 from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdict, verify
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage, SandboxPlan
@@ -64,35 +64,13 @@ class SnapshotJobResult:
     evaluation: Evaluation | None = None
 
 
-class _WorkerCancellation(Event):
-    def __init__(self, ledger: ControlLedger, run_id: str, job_id: str, signal: Event | None):
-        super().__init__()
-        self._ledger = ledger
-        self._run_id = run_id
-        self._job_id = job_id
-        self._signal = signal
-        self._next_probe = 0.0
-
-    def is_set(self) -> bool:
-        if super().is_set() or (self._signal is not None and self._signal.is_set()):
-            return True
-        now = time.monotonic()
-        if now >= self._next_probe:
-            self._next_probe = now + .05
-            if not self._ledger.worker_may_continue(self._run_id, self._job_id):
-                self.set()
-                return True
-        return False
-
-
 def execute_snapshot_job(ledger: ControlLedger, run_id: str, manifest: RunManifest, job: SnapshotJob,
                          approval: FixtureHostApproval, backend: FixtureBackend, *,
                          archive: ActivityArchive | None = None, cancellation: Event | None = None) -> SnapshotJobResult:
     """Reserve one fixture, require known cleanup, and verify its output independently."""
     if type(manifest) is not RunManifest or type(job) is not SnapshotJob or type(approval) is not FixtureHostApproval:
         raise ValueError('typed run manifest, job and trusted host approval required')
-    if cancellation is not None and not isinstance(cancellation, Event):
-        raise ValueError('invalid fixture cancellation event')
+    worker_cancel = WorkerCancellation(ledger, run_id, job.job_id, cancellation)
     run = ledger.view(run_id)
     if (run['manifest'] != asdict(manifest)
             or run['preflight_ref'] != approval.preflight_report_sha256
@@ -103,7 +81,6 @@ def execute_snapshot_job(ledger: ControlLedger, run_id: str, manifest: RunManife
     case = TrustedCase(job.job_id, job.split, PublicTask('Export the reviewed snapshot.'),
                        (Check('snapshot identity', 'sha256', manifest.candidate_sha256),))
     ledger.reserve(run_id, job.job_id, tokens=1, steps=1, wall_seconds=job.wall_seconds)
-    worker_cancel = _WorkerCancellation(ledger, run_id, job.job_id, cancellation)
     try:
         fixture = execute_fixture(backend, approval, job.request, deadline=time.monotonic() + job.wall_seconds,
                                   cancellation=worker_cancel)

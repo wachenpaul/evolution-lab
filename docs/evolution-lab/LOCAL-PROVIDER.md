@@ -1,5 +1,7 @@
 # Trusted local inference transport
 
+`execute_agent_fixture_job()` admits one model-driven training fixture against the matching manifest and a trusted preflight receipt. It reserves the full declared token and step budget, uses only the synthetic fixture tool broker, and scores the resulting state independently. The operator's approval must bind the supplied provider and confirm the serving profile's terminal-frame semantics. A disconnect or ambiguous response after an attempt retains the reservation pending reconciliation. The activity archive receives only terminal outcome metadata. There is no model-driven startup in the default service.
+
 `LocalProvider.complete` accepts a typed `ChatRequest` and returns an `InferenceResult`. The caller configures a numeric HTTP loopback endpoint with an explicit port and `/v1` path. The provider sends only `/v1/chat/completions` requests to that endpoint. It uses no proxy, hostname resolution, redirects or external fallback. The local authorization token, if configured, travels only in the request header.
 
 A single monotonic deadline covers the request and all attempts. The caller can tighten it and supply a cancellation event. The transport checks both around nonblocking socket operations, including while response headers or body bytes arrive slowly. It closes the client connection on interruption. Server-side termination and token accounting after a disconnected request require independent verification on the chosen engine.

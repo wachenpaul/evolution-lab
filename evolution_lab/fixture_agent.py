@@ -57,6 +57,7 @@ class AgentResult:
     tool_calls: int
     reported_tokens: int | None
     evaluation: Evaluation | None = None
+    provider_idle: bool = True
 
 
 _SYSTEM = ('Work on the supplied synthetic task using only the listed fixture actions. '
@@ -119,8 +120,9 @@ def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: s
     spent = actions = turns = 0
     used_ids: set[str] = set()
 
-    def finish(outcome: AgentOutcome, *, evaluation: Evaluation | None = None, unknown_usage: bool = False):
-        return AgentResult(outcome, turns, actions, None if unknown_usage else spent, evaluation)
+    def finish(outcome: AgentOutcome, *, evaluation: Evaluation | None = None, unknown_usage: bool = False,
+               provider_idle: bool = True):
+        return AgentResult(outcome, turns, actions, None if unknown_usage else spent, evaluation, provider_idle)
 
     while turns < budget.max_turns and spent < budget.reported_token_limit:
         interruption = _interrupted(deadline, cancellation)
@@ -131,17 +133,18 @@ def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: s
         response = provider.complete(request, deadline=deadline, cancellation=cancellation)
         turns += 1
         if type(response) is not InferenceResult:
-            return finish(AgentOutcome.PROTOCOL_ERROR, unknown_usage=True)
+            return finish(AgentOutcome.PROTOCOL_ERROR, unknown_usage=True, provider_idle=False)
         if response.status is not ProviderStatus.COMPLETED:
             used = _reported_usage(response.overrun_usage)
             if used is not None:
                 spent += used
             outcome = _PROVIDER_OUTCOMES.get(response.status, AgentOutcome.PROVIDER_FAILURE)
-            return finish(outcome, unknown_usage=used is None and response.attempts > 0)
+            idle = response.attempts == 0 or (response.status is ProviderStatus.COMPLETION_LIMIT_EXCEEDED and used is not None)
+            return finish(outcome, unknown_usage=used is None and response.attempts > 0, provider_idle=idle)
 
         output = response.response
         if type(output) is not ChatResponse or output.model != model:
-            return finish(AgentOutcome.PROTOCOL_ERROR, unknown_usage=True)
+            return finish(AgentOutcome.PROTOCOL_ERROR, unknown_usage=True, provider_idle=False)
         used = _reported_usage(output.usage)
         if used is None:
             return finish(AgentOutcome.USAGE_UNAVAILABLE, unknown_usage=True)

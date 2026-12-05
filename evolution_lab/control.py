@@ -13,7 +13,7 @@ import time
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 from typing import Callable
 
 from .run_manifest import MAX_SAFE_INTEGER, RunManifest
@@ -21,6 +21,31 @@ from .run_manifest import MAX_SAFE_INTEGER, RunManifest
 
 class ControlError(ValueError):
     """Rejected control operation; the transaction has not been applied."""
+
+
+class WorkerCancellation(Event):
+    """Combine an optional local signal with bounded ledger stop polling."""
+
+    def __init__(self, ledger: 'ControlLedger', run_id: str, job_id: str, signal: Event | None = None):
+        super().__init__()
+        if signal is not None and not isinstance(signal, Event):
+            raise ValueError('invalid worker cancellation event')
+        self._ledger = ledger
+        self._run_id = run_id
+        self._job_id = job_id
+        self._signal = signal
+        self._next_probe = 0.0
+
+    def is_set(self) -> bool:
+        if super().is_set() or (self._signal is not None and self._signal.is_set()):
+            return True
+        now = time.monotonic()
+        if now >= self._next_probe:
+            self._next_probe = now + .05
+            if not self._ledger.worker_may_continue(self._run_id, self._job_id):
+                self.set()
+                return True
+        return False
 
 
 TERMINAL = frozenset({'STOPPED', 'COMPLETED', 'FAILED'})
