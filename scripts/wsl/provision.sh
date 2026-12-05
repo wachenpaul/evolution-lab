@@ -5,7 +5,9 @@
 # scripts/windows-acceptance.ps1 imports. It is safe to run again: packages,
 # the checkout, the Python environment and the browsers are brought up to date.
 #
-# Usage: provision.sh REPO_URL BRANCH COMMIT|-
+# Usage: provision.sh REPO_URL|WINDOWS_CHECKOUT_PATH BRANCH COMMIT|-
+# A local path (the Windows checkout under /mnt/...) needs no GitHub credentials, so a private
+# repository works without signing in inside WSL.
 set -euo pipefail
 
 URL=${1:?repository URL}
@@ -42,10 +44,16 @@ echo "    server $(docker version --format '{{.Server.Version}}')"
 
 echo "==> Repository"
 mkdir -p "$BASE"
+if [ -d "$URL" ]; then
+    # The Windows checkout belongs to another user as WSL sees it; trust exactly this path.
+    git config --system --get-all safe.directory | grep -qxF "$URL" || git config --system --add safe.directory "$URL"
+    git config --system --get-all safe.directory | grep -qxF "$URL/.git" || git config --system --add safe.directory "$URL/.git"
+fi
 if [ ! -d "$REPO/.git" ]; then
     git clone --quiet --branch "$BRANCH" "$URL" "$REPO"
 fi
 cd "$REPO"
+git remote set-url origin "$URL"
 git fetch --quiet origin "$BRANCH"
 if [ "$COMMIT" != - ] && git cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
     git checkout --quiet --force --detach "$COMMIT"

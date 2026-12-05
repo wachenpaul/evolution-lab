@@ -280,7 +280,13 @@ try {
 } catch {
     Fail "the provisioning script could not be copied into $Distro ($($_.Exception.Message))."
 }
-& $Wsl -d $Distro -u root --exec /bin/bash /opt/evolution-lab/bootstrap/provision.sh $RepoUrl $Branch $Commit
+# Clone from this Windows checkout rather than GitHub: the repository is private, and WSL has no GitHub sign-in.
+$Source = $RepoUrl
+if (Test-Path -LiteralPath (Join-Path $Repo ".git")) {
+    $Translated = (& $Wsl -d $Distro -u root --exec /usr/bin/wslpath -a $Repo | Out-String).Trim()
+    if ($Translated) { $Source = $Translated }
+}
+& $Wsl -d $Distro -u root --exec /bin/bash /opt/evolution-lab/bootstrap/provision.sh $Source $Branch $Commit
 if ($LASTEXITCODE -ne 0) { Fail "provisioning $Distro failed (exit code $LASTEXITCODE); see the messages above." }
 
 Step "Stage 1 tests"
