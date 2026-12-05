@@ -40,3 +40,7 @@
   - The agent in the container reaches Qwen only through a channel run by the kernel, which counts rounds and tokens, records every request and can stop the session.
   - The container has no CPU, process or time limit of its own. Rounds (60, +30, at most 120), 16 GiB of memory and the operator's stop bound a session.
   - The risk check reports high risk for cheating and escape attempts only. Starting processes and using the network are normal agent work. This supersedes the network and process-start rule in the approval-mode entry above and the "no network except the model path" adaptation in the generation-loop entry.
+- Generation-loop details (owner, 2026-12-05):
+  - The candidate container reaches the internet through an egress proxy container that refuses private, loopback and link-local addresses. Only HTTP and HTTPS pass.
+  - The agent runs as an ordinary user. pip and npm install into its home directory, and the image ships Python, git, compilers and Node.
+  - Children are first scored on the coding families `normalize-tags` and `invoice-calculator`. The browser families follow in a later step.
