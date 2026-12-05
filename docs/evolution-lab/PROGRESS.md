@@ -12,7 +12,8 @@
 - [ ] Target verification is deferred until the software implementation is ready. Qwen, RTX 5090, Windows/WSL2 and real container isolation remain unverified. The historical preflight returned exit code 2 and produced no hardware throughput measurement.
 - [x] The [engine benchmark](ENGINE-BENCHMARK.md) pins model files, llama.cpp and Strata, and installs and measures ten profiles on Windows without administrator rights. Software tests cover the full path with a fake engine.
 - [x] First engine benchmark run on the target (2026-12-05): nine of ten profiles measured, Strata did not start. Results and findings are in the [engine benchmark](ENGINE-BENCHMARK.md#first-run-on-the-target-2026-12-05) notes.
-- [ ] P0 remaining: second engine run with Strata's family path, the diagnostic llama.cpp profiles and the 8,192-token decode limit; select the profile from the measured matrix; full-loop pilot depends on P1 and P2.
+- [x] Engine selection closed by the owner (2026-12-05): Strata with UD-Q4_K_XL and MTP on (492.9 tokens per second for one long structured output, 292 of 292 checks valid). The diagnostic llama.cpp profiles stay in the catalog but are not required.
+- [ ] P0 remaining: closed-loop quality check with the selected profile; it runs with the local P1 to P8 test on Windows.
 
 ## P0 profile verification preparation
 
@@ -113,7 +114,7 @@
 
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
-| P0 | Software probe and automatic engine benchmark ready, first target run measured | Second engine benchmark run on the target with Strata and the diagnostic profiles, reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
+| P0 | Engine selected on the target: Strata, UD-Q4_K_XL, MTP on | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
 | P1 | Ledger-bound fixtures, Linux workspace exporter, candidate scheduling on host workspaces with capture after verified removal, and actual cloud Docker isolation and stop checks | Target-host isolation, cleanup and recovery, and Qwen baseline. |
 | P2 | Native standalone coding, synthetic browser fixtures, model-driven host Chromium sessions without network and both upstream report adapters verified | Licensed isolated dataset pilots, and the security review needed for real-site browser tasks. |
 | P3 | Local management and archive, bounded real Docker parallel fixture and candidate scheduling and stop, job, turn and tool activity publishers, and request, verifier, GPU reservation and `nvidia-smi` telemetry verified in software | Hardware telemetry on the target GPU, and target cancellation and concurrency. |
