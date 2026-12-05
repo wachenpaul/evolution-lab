@@ -34,6 +34,7 @@ from .provider_protocol import (
 MAX_REQUEST_BYTES = None  # optional cap; None means unlimited
 MAX_MESSAGES = None  # optional cap; None means unlimited
 MAX_COMPLETION_TOKENS = 64 * 1024
+MAX_TOOLS = None  # optional cap on offered tools; agents build their own
 CHAT_ROUTE = '/v1/chat/completions'
 REASONING_EFFORTS = frozenset({'none', 'low', 'medium', 'high', 'xhigh'})
 CANCELLATION_INTERVAL = .025
@@ -310,7 +311,7 @@ def _request_body(request, reasoning_field, budget):
         raise ValueError('invalid chat messages')
     if type(request.max_completion_tokens) is not int or not 1 <= request.max_completion_tokens <= MAX_COMPLETION_TOKENS:
         raise ValueError('invalid completion token limit')
-    if not isinstance(request.tools, tuple) or len(request.tools) > MAX_TOOL_CALLS:
+    if not isinstance(request.tools, tuple) or (MAX_TOOLS is not None and len(request.tools) > MAX_TOOLS):
         raise ValueError('invalid function tool list')
     payload = {'model': request.model, 'messages': [_message_payload(item, budget) for item in request.messages],
                'max_tokens': request.max_completion_tokens, 'stream': True,
