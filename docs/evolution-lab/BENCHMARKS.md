@@ -54,7 +54,7 @@ or invalid actions, unavailable calendar slots and edits after local review.
 python -m unittest discover -s tests_evolution_lab -p test_benchmarks.py -v
 ```
 
-Sandboxed candidate browser execution, licensed external dataset pilots and difficulty calibration remain open.
+Licensed external dataset pilots and difficulty calibration remain open.
 
 ## Native coding fixture
 
@@ -66,4 +66,16 @@ For standalone source reviewed and authorized by the operator, add `--candidate-
 
 ## Local browser surface
 
-`BrowserFixture` renders the synthetic issue-triage and calendar families as server-backed HTML forms. The browser receives the public task, allowed form controls and public state. Each fixture instance owns a fresh session. The trusted harness owns reset and independent verification. The local browser tests complete one case in each family, compare the authoritative state, and verify that another instance remains untouched and reset clears prior changes. The test server serves only disposable local fixtures. Candidate browser isolation and target browser adapters remain open.
+`BrowserFixture` renders the synthetic issue-triage and calendar families as server-backed HTML forms. The browser receives the public task, allowed form controls and public state. Each fixture instance owns a fresh session. The trusted harness owns reset and independent verification. The local browser tests complete one case in each family, compare the authoritative state, and verify that another instance remains untouched and reset clears prior changes. The test server serves only disposable local fixtures.
+
+## Model-driven browser sessions
+
+`browser_broker.ChromiumLauncher` starts headless Chromium on the trusted host (owner decision in [DECISIONS.md](DECISIONS.md)). Each session gets a fresh profile and its own process group. The DevTools protocol runs over a private pipe, not a port. Chromium starts with a dead proxy and an unresolvable host map. The broker also intercepts every request: only the fixture origin is answered, from the in-process `BrowserFixture`, with a restrictive content security policy. Every other request fails and is counted in `blocked_requests`. As root, the supervisor starts Chromium as `nobody` through `setpriv`, so Chromium's own sandbox stays on. `--no-sandbox` is never used. Closing a session ends the process group and deletes the profile.
+
+`browser_agent.evaluate_browser_fixture` gives the model four tools: `browser_observe`, `browser_fill`, `browser_select` and `browser_click`. The model sees the public task and an indexed list of interactive elements. Its tool calls carry only an element index and a text value. The broker passes them to fixed page scripts as JSON data, never as code. Arguments outside the declared schema end the session as a protocol error. The trusted fixture state is scored independently after the session; the model's final message counts for nothing. `AgentFixtureJob(..., surface='browser')` runs the same session as a ledger-bound job. The job requires the operator-approved launcher, and the surface is part of the job digest.
+
+```bash
+EVOLUTION_LAB_CHROMIUM=/path/to/chrome-headless-shell python -m unittest discover -s tests_evolution_lab -p test_browser_agent.py -v
+```
+
+Without `EVOLUTION_LAB_CHROMIUM` the tests look for Playwright's `chromium_headless_shell` and skip if it is missing. They cover a solved task, a claim without actions, out-of-contract arguments, blocked navigation to loopback, external and `file:` URLs, process and profile cleanup, cancellation, and a ledger job with observer events. Real-site tasks need a separate security review first.

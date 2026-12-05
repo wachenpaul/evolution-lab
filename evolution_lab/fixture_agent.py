@@ -12,7 +12,7 @@ from enum import Enum
 import json
 from threading import Event
 import time
-from typing import Protocol
+from typing import Callable, Protocol
 
 from .benchmarks import BenchmarkCase, BenchmarkError, FixtureSession
 from .evaluation import Evaluation
@@ -33,6 +33,7 @@ class AgentOutcome(str, Enum):
     USAGE_UNAVAILABLE = 'usage_unavailable'
     PROTOCOL_ERROR = 'protocol_error'
     PROVIDER_FAILURE = 'provider_failure'
+    TOOL_FAILURE = 'tool_failure'
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,25 +99,52 @@ def _interrupted(deadline: float, cancellation: Event | None) -> AgentOutcome | 
     return AgentOutcome.TIMED_OUT if time.monotonic() >= deadline else None
 
 
-def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: str, budget: AgentBudget,
-                     cancellation: Event | None = None) -> AgentResult:
-    """Apply one approved model session to a fresh fixture and score trusted state.
+class ToolRejected(ValueError):
+    """The model's tool arguments violate the declared tool contract."""
 
-    Reported token accounting includes prompt and completion use. The provider
-    enforces an output request cap. A reported total overrun or missing usage
-    ends the fixture before further actions, because usage is observed after I/O.
+
+class ToolFailure(RuntimeError):
+    """The trusted tool surface could not complete a valid call."""
+
+
+@dataclass(frozen=True, slots=True)
+class AgentEvent:
+    """One observed model turn or tool execution, in monotonic seconds."""
+
+    kind: str
+    turn: int
+    started: float
+    finished: float
+    status: str
+    step: int | None = None
+    tool: str | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+class AgentObserver(Protocol):
+    def record(self, event: AgentEvent) -> None: ...
+
+
+def _notify(observer: AgentObserver | None, event: AgentEvent) -> None:
+    if observer is not None:
+        observer.record(event)
+
+
+def run_tool_session(provider: FixtureProvider, *, model: str, budget: AgentBudget, messages: list[ChatMessage],
+                     tools: tuple[FunctionTool, ...], act: Callable[[str, dict], str],
+                     evaluate: Callable[[], Evaluation], deadline: float, cancellation: Event | None = None,
+                     observer: AgentObserver | None = None) -> AgentResult:
+    """Drive one bounded tool-calling session and score the trusted state.
+
+    ``act`` executes one validated call and returns the tool message. It raises
+    ``ToolRejected`` before any side effect when the arguments break the tool
+    contract. Reported token accounting includes prompt and completion use.
+    The provider enforces an output request cap. A reported total overrun or
+    missing usage ends the session before further actions, because usage is
+    observed after I/O.
     """
-    if type(case) is not BenchmarkCase or type(budget) is not AgentBudget:
-        raise ValueError('typed synthetic case and admission budget required')
-    if type(model) is not str or not model.strip() or len(model) > 256:
-        raise ValueError('invalid fixture model identity')
-    deadline = time.monotonic() + budget.wall_seconds
-    session = case.open_session()
-    tools = _tools(session)
     allowed_names = {tool.name for tool in tools}
-    public_task = json.dumps(asdict(case.public_task), ensure_ascii=True, separators=(',', ':'))
-    messages = [ChatMessage(MessageRole.SYSTEM, _SYSTEM), ChatMessage(MessageRole.USER, public_task)]
-
     spent = actions = turns = 0
     used_ids: set[str] = set()
 
@@ -130,10 +158,17 @@ def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: s
             return finish(interruption)
         limit = min(budget.completion_limit, budget.reported_token_limit - spent)
         request = ChatRequest(model, tuple(messages), limit, tools)
+        started = time.monotonic()
         response = provider.complete(request, deadline=deadline, cancellation=cancellation)
         turns += 1
         if type(response) is not InferenceResult:
+            _notify(observer, AgentEvent('turn', turns, started, time.monotonic(), 'protocol_error'))
             return finish(AgentOutcome.PROTOCOL_ERROR, unknown_usage=True, provider_idle=False)
+        usage = response.response.usage if type(response.response) is ChatResponse else response.overrun_usage
+        _notify(observer, AgentEvent(
+            'turn', turns, started, time.monotonic(), response.status.value,
+            prompt_tokens=usage.prompt_tokens if type(usage) is TokenUsage else None,
+            completion_tokens=usage.completion_tokens if type(usage) is TokenUsage else None))
         if response.status is not ProviderStatus.COMPLETED:
             used = _reported_usage(response.overrun_usage)
             if used is not None:
@@ -155,7 +190,7 @@ def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: s
         if spent > budget.reported_token_limit or output.usage.completion_tokens > limit:
             return finish(AgentOutcome.BUDGET_EXHAUSTED)
         if output.finish_reason is FinishReason.STOP and not output.tool_calls:
-            return finish(AgentOutcome.EVALUATED, evaluation=case.evaluate(session))
+            return finish(AgentOutcome.EVALUATED, evaluation=evaluate())
         if output.finish_reason is FinishReason.LENGTH:
             return finish(AgentOutcome.BUDGET_EXHAUSTED)
         if output.finish_reason is not FinishReason.TOOL_CALLS or len(output.tool_calls) != 1:
@@ -170,17 +205,45 @@ def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: s
             values = call.decode_arguments()
         except StreamProtocolError:
             return finish(AgentOutcome.PROTOCOL_ERROR)
-        if set(values) != {'value'}:
+        started = time.monotonic()
+        try:
+            acknowledgement = act(call.name, values)
+        except ToolRejected:
             return finish(AgentOutcome.PROTOCOL_ERROR)
+        except ToolFailure:
+            return finish(_interrupted(deadline, cancellation) or AgentOutcome.TOOL_FAILURE)
         actions += 1
         used_ids.add(call.id)
-        try:
-            session.apply(call.name, values['value'])
-        except BenchmarkError:
-            acknowledgement = '{"accepted":false}'
-        else:
-            acknowledgement = '{"accepted":true}'
+        _notify(observer, AgentEvent('tool', turns, started, time.monotonic(),
+                                     'accepted' if '"accepted":true' in acknowledgement else 'rejected',
+                                     step=actions, tool=call.name))
         messages.extend((ChatMessage(MessageRole.ASSISTANT, tool_calls=(call,)),
                          ChatMessage(MessageRole.TOOL, acknowledgement, tool_call_id=call.id)))
 
     return finish(AgentOutcome.BUDGET_EXHAUSTED)
+
+
+def evaluate_fixture(case: BenchmarkCase, provider: FixtureProvider, *, model: str, budget: AgentBudget,
+                     cancellation: Event | None = None, observer: AgentObserver | None = None) -> AgentResult:
+    """Apply one approved model session to a fresh fixture and score trusted state."""
+    if type(case) is not BenchmarkCase or type(budget) is not AgentBudget:
+        raise ValueError('typed synthetic case and admission budget required')
+    if type(model) is not str or not model.strip() or len(model) > 256:
+        raise ValueError('invalid fixture model identity')
+    deadline = time.monotonic() + budget.wall_seconds
+    session = case.open_session()
+    public_task = json.dumps(asdict(case.public_task), ensure_ascii=True, separators=(',', ':'))
+    messages = [ChatMessage(MessageRole.SYSTEM, _SYSTEM), ChatMessage(MessageRole.USER, public_task)]
+
+    def act(name: str, values: dict) -> str:
+        if set(values) != {'value'}:
+            raise ToolRejected('fixture actions take exactly one value')
+        try:
+            session.apply(name, values['value'])
+        except BenchmarkError:
+            return '{"accepted":false}'
+        return '{"accepted":true}'
+
+    return run_tool_session(provider, model=model, budget=budget, messages=messages, tools=_tools(session), act=act,
+                            evaluate=lambda: case.evaluate(session), deadline=deadline, cancellation=cancellation,
+                            observer=observer)

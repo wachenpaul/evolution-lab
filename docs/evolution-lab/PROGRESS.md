@@ -106,8 +106,8 @@
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
 | P0 | Software probe ready, target deferred | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
-| P1 | Ledger-bound fixtures, Linux workspace exporter and actual cloud Docker isolation and stop checks | Candidate scheduler integration with the quiescent exporter, target-host isolation, cleanup and recovery, and Qwen baseline. |
-| P2 | Native standalone coding, synthetic browser fixtures and both upstream report adapters verified | General candidate workspace and browser execution and licensed isolated dataset pilots. |
+| P1 | Ledger-bound fixtures, Linux workspace exporter, candidate scheduling on host workspaces with capture after verified removal, and actual cloud Docker isolation and stop checks | Target-host isolation, cleanup and recovery, and Qwen baseline. |
+| P2 | Native standalone coding, synthetic browser fixtures, model-driven host Chromium sessions without network and both upstream report adapters verified | Licensed isolated dataset pilots, and the security review needed for real-site browser tasks. |
 | P3 | Local management and archive plus bounded real Docker parallel fixture scheduling and stop | General candidate worker integration, full event publishers, hardware telemetry and target cancellation/concurrency. |
 | P4 | Staged evaluation in software and a paired declarative comparison with the review gate exercised in Docker | Broader native candidate trials and the independent locked suite on the target. |
 | P5 | Train-only trace analysis and isolated declarative tool and skill pilots verified | Evidence from real trajectories and approved evaluation of capability proposals beyond the declarative pilot. |

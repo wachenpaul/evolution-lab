@@ -11,7 +11,7 @@ from .archive import ActivityArchive, ActivityDraft, ActivityKind
 from .benchmarks import BenchmarkCase
 from .control import ControlLedger, WorkerCancellation
 from .evaluation import Split, Verdict
-from .fixture_agent import AgentBudget, AgentOutcome, AgentResult, FixtureProvider, evaluate_fixture
+from .fixture_agent import AgentBudget, AgentObserver, AgentOutcome, AgentResult, FixtureProvider, evaluate_fixture
 from .run_manifest import RunManifest, SHA256
 
 
@@ -21,6 +21,7 @@ class AgentFixtureJob:
     case: BenchmarkCase = field(repr=False)
     model: str
     budget: AgentBudget
+    surface: str = 'actions'
 
     def __post_init__(self):
         ActivityDraft('fixture', ActivityKind.JOB_STARTED, job_id=self.job_id, split=Split.TRAIN)
@@ -28,16 +29,25 @@ class AgentFixtureJob:
                 or type(self.budget) is not AgentBudget or type(self.model) is not str
                 or not self.model.strip() or len(self.model) > 256 or not self.model.isprintable()):
             raise ValueError('agent fixture job requires a bounded training case, model and budget')
+        if self.surface not in ('actions', 'browser'):
+            raise ValueError('agent fixture surface must be actions or browser')
+        if self.surface == 'browser':
+            from .browser_fixture import _BROWSER_FAMILIES
+            if self.case.request.family not in _BROWSER_FAMILIES:
+                raise ValueError('browser surface requires a synthetic browser family')
 
     @property
     def sha256(self) -> str:
         payload = [1, self.job_id, self.case.sha256, self.model, asdict(self.budget)]
+        if self.surface != 'actions':
+            payload.append({'surface': self.surface})
         return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
 
 
 def execute_agent_fixture_job(ledger: ControlLedger, run_id: str, manifest: RunManifest, job: AgentFixtureJob,
                               approval_sha256: str, provider: FixtureProvider, *, archive: ActivityArchive | None = None,
-                              cancellation: Event | None = None) -> AgentResult:
+                              cancellation: Event | None = None, browser=None,
+                              observer: AgentObserver | None = None) -> AgentResult:
     """Run one fixed tool broker after trusted host and provider preflight.
 
     The supervisor supplies the provider it verified against the manifest. The
@@ -53,11 +63,21 @@ def execute_agent_fixture_job(ledger: ControlLedger, run_id: str, manifest: RunM
     if (run['manifest'] != asdict(manifest) or run['preflight_ref'] != approval_sha256
             or manifest.benchmark_suite_sha256 != job.sha256 or manifest.seed != job.case.request.seed):
         raise ValueError('synthetic agent job is outside the approved run plan')
+    if job.surface == 'browser':
+        from .browser_broker import ChromiumLauncher
+        if type(browser) is not ChromiumLauncher:
+            raise ValueError('browser jobs require the operator-approved Chromium launcher')
     budget = job.budget
     ledger.reserve(run_id, job.job_id, tokens=budget.reported_token_limit,
                    steps=budget.max_turns + budget.max_tool_calls, wall_seconds=budget.wall_seconds)
     try:
-        result = evaluate_fixture(job.case, provider, model=job.model, budget=budget, cancellation=signal)
+        if job.surface == 'browser':
+            from .browser_agent import evaluate_browser_fixture
+            result = evaluate_browser_fixture(job.case, provider, model=job.model, budget=budget, launcher=browser,
+                                              cancellation=signal, observer=observer)
+        else:
+            result = evaluate_fixture(job.case, provider, model=job.model, budget=budget, cancellation=signal,
+                                      observer=observer)
     except BaseException:
         ledger.mark_worker_uncertain(run_id, job.job_id)
         raise
