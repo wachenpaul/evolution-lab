@@ -64,6 +64,12 @@ class ProposalTests(unittest.TestCase):
             result.write_private_source(destination)
         self.assertEqual(self.ledger.jobs('run')[0]['tokens_used'], 400)
 
+    def test_large_source_has_no_size_cap(self):
+        code = 'def invoice(example):\n    return 0\n' + '# padding\n' * 20_000
+        self.assertGreater(len(code), 65_536)
+        result, _ = self.propose(self.response(code))
+        self.assertEqual(result.outcome, ProposalOutcome.QUARANTINED)
+
     def test_invalid_module_is_never_exportable(self):
         result, _ = self.propose(self.response('def tags(values):\n   return []\n'))
         self.assertEqual(result.outcome, ProposalOutcome.REJECTED)

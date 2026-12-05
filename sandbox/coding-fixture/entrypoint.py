@@ -1,5 +1,5 @@
 #!/usr/bin/python3.13 -ISB
-"""Bound the trusted coding fixture's stdin and invoke the reviewed program."""
+"""Read the trusted coding fixture's stdin and invoke the reviewed program."""
 
 import json
 import sys
@@ -8,9 +8,7 @@ import sys
 def main():
     if sys.argv[1:] != ['fixture-v1']:
         return 2
-    raw = sys.stdin.buffer.read(16_385)
-    if len(raw) > 16_384:
-        return 2
+    raw = sys.stdin.buffer.read()
     try:
         envelope = json.loads(raw)
         if (type(envelope) is not dict or set(envelope) != {'schema_version', 'case_id', 'inputs'}

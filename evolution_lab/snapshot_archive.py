@@ -28,9 +28,7 @@ _END_SIZE = 2 * _BLOCK_SIZE
 _ZERO_BLOCK = bytes(_BLOCK_SIZE)
 _OCTAL_FIELD = re.compile(rb" *[0-7]+[ \x00]*")
 _NUMERIC_FIELDS = ((100, 108), (108, 116), (116, 124), (124, 136), (136, 148), (148, 156))
-# Snapshot payload ceiling plus one header and at most one block of padding per
-# file, the two end blocks and at most one record of optional terminal padding.
-_MAX_ARCHIVE_BYTES = 16_777_216 + 1_000 * (2 * _BLOCK_SIZE - 1) + _END_SIZE + tarfile.RECORDSIZE - 1
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +71,7 @@ def _read_header(header: bytes) -> tarfile.TarInfo:
     return member
 
 
-def _read_files(archive: bytes, max_file_bytes: int) -> Iterator[tuple[str, bytes]]:
+def _read_files(archive: bytes, max_file_bytes: int | None) -> Iterator[tuple[str, bytes]]:
     view = memoryview(archive)
     offset = 0
     while offset < len(archive):
@@ -87,7 +85,7 @@ def _read_files(archive: bytes, max_file_bytes: int) -> Iterator[tuple[str, byte
             return
 
         member = _read_header(header)
-        if member.size > max_file_bytes:
+        if max_file_bytes is not None and member.size > max_file_bytes:
             raise SnapshotError("oversized USTAR file body")
         body_end = body_start + member.size
         next_header = body_end + (-body_end % _BLOCK_SIZE)
@@ -98,11 +96,11 @@ def _read_files(archive: bytes, max_file_bytes: int) -> Iterator[tuple[str, byte
     raise SnapshotError("missing USTAR end blocks")
 
 
-def read_snapshot_archive(archive: bytes, *, max_files: int = 1_000,
-                          max_file_bytes: int = 1_048_576,
-                          max_total_bytes: int = 16_777_216) -> SnapshotArchive:
-    """Return a validated snapshot or reject the entire export."""
-    if type(archive) is not bytes or not _END_SIZE <= len(archive) <= _MAX_ARCHIVE_BYTES:
+def read_snapshot_archive(archive: bytes, *, max_files: int | None = None,
+                          max_file_bytes: int | None = None,
+                          max_total_bytes: int | None = None) -> SnapshotArchive:
+    """Return a validated snapshot or reject the entire export. Caps are optional."""
+    if type(archive) is not bytes or len(archive) < _END_SIZE:
         raise SnapshotError("invalid or oversized USTAR archive")
     if len(archive) % _BLOCK_SIZE:
         raise SnapshotError("USTAR archive must contain whole blocks")

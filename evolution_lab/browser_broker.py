@@ -38,9 +38,12 @@ from .browser_fixture import BrowserFixture
 
 FIXTURE_ORIGIN = 'http://fixture.evolution-lab.invalid'
 FIXTURE_URL = f'{FIXTURE_ORIGIN}/'
-MAX_ELEMENTS = 200
-MAX_TEXT = 6000
-MAX_VALUE = 512
+# Optional observation and action caps; None means unlimited.
+MAX_ELEMENTS = None
+MAX_TEXT = None
+MAX_FIELD_TEXT = None
+MAX_OPTIONS = None
+MAX_VALUE = None
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 _NOBODY = (65534, 65534)
 _SETPRIV = Path('/usr/bin/setpriv')
@@ -55,23 +58,32 @@ _FLAGS = (
     '--disable-features=MediaRouter,OptimizationHints,Translate,InterestFeedContentSuggestions',
 )
 
+
+def valid_action_arguments(index, value) -> bool:
+    """Check an element index and value against the optional caps."""
+    return (type(index) is int and index >= 0 and (MAX_ELEMENTS is None or index < MAX_ELEMENTS)
+            and type(value) is str and (MAX_VALUE is None or len(value) <= MAX_VALUE))
+
+
 _OBSERVE = '''(() => {
   const attribute = %s;
-  const nodes = Array.from(document.querySelectorAll(
-    'input:not([type=hidden]), select, textarea, button, a[href]')).slice(0, %d);
-  const text = (value, limit) => String(value || '').replace(/\\s+/g, ' ').trim().slice(0, limit);
+  const [maxElements, maxText, maxField, maxOptions] = %s;
+  const cap = (items, limit) => limit === null ? items : items.slice(0, limit);
+  const nodes = cap(Array.from(document.querySelectorAll(
+    'input:not([type=hidden]), select, textarea, button, a[href]')), maxElements);
+  const text = (value, limit) => cap(String(value || '').replace(/\\s+/g, ' ').trim(), limit);
   const elements = nodes.map((element, index) => {
     element.setAttribute(attribute, String(index));
     const tag = element.tagName.toLowerCase();
     const label = element.labels && element.labels.length ? element.labels[0].innerText
       : element.getAttribute('aria-label') || element.innerText || element.getAttribute('name');
     const editable = tag === 'input' || tag === 'textarea' || tag === 'select';
-    return {index, tag, type: tag === 'input' ? element.type : null, label: text(label, 200),
-            value: editable ? text(element.value, 200) : null,
-            options: tag === 'select' ? Array.from(element.options).slice(0, 50).map((item) => item.value) : null};
+    return {index, tag, type: tag === 'input' ? element.type : null, label: text(label, maxField),
+            value: editable ? text(element.value, maxField) : null,
+            options: tag === 'select' ? cap(Array.from(element.options), maxOptions).map((item) => item.value) : null};
   });
-  return {title: text(document.title, 200), text: text(document.body && document.body.innerText, %d), elements};
-})()''' % (json.dumps(_INDEX_ATTRIBUTE), MAX_ELEMENTS, MAX_TEXT)
+  return {title: text(document.title, maxField), text: text(document.body && document.body.innerText, maxText), elements};
+})()''' % (json.dumps(_INDEX_ATTRIBUTE), json.dumps([MAX_ELEMENTS, MAX_TEXT, MAX_FIELD_TEXT, MAX_OPTIONS]))
 
 _ACT = '''((attribute, index, kind, value) => {
   const element = document.querySelector('[' + attribute + '="' + index + '"]');
@@ -353,7 +365,7 @@ class BrowserSession:
         return result['result'].get('value')
 
     def observe(self) -> dict:
-        """Return the page title, bounded text and indexed interactive elements."""
+        """Return the page title, text and indexed interactive elements."""
         page = self._evaluate(_OBSERVE)
         if type(page) is not dict or type(page.get('elements')) is not list:
             raise BrowserError('invalid fixture page observation')
@@ -361,8 +373,7 @@ class BrowserSession:
 
     def act(self, kind: str, index: int, value: str = '') -> BrowserActionResult:
         """Fill, select or click one element from the latest observation."""
-        if (kind not in ('fill', 'select', 'click') or type(index) is not int or not 0 <= index < MAX_ELEMENTS
-                or type(value) is not str or len(value) > MAX_VALUE):
+        if (kind not in ('fill', 'select', 'click') or not valid_action_arguments(index, value)):
             raise ValueError('invalid browser action')
         arguments = json.dumps([_INDEX_ATTRIBUTE, index, kind, value], ensure_ascii=True)
         outcome = self._evaluate(f'{_ACT}(...{arguments})')

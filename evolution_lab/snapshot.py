@@ -54,21 +54,21 @@ class SnapshotIdentity:
     files: tuple[FileIdentity,...]
 
 
-def identify(files: Iterable[tuple[str,bytes]], *, max_files=1000,
-             max_file_bytes=1_048_576, max_total_bytes=16_777_216) -> SnapshotIdentity:
+def identify(files: Iterable[tuple[str,bytes]], *, max_files=None,
+             max_file_bytes=None, max_total_bytes=None) -> SnapshotIdentity:
     """Versioned canonical identity: path, length and SHA-256 of exact bytes.
 
     This is not a content safety check or attestation that the exporter captured
     the complete executable dependency set. Runtime and checkpoint identity must
     be separately pinned; approval and snapshot storage are outside this module.
     """
-    for name,value,cap in [('max_files',max_files,1000),('max_file_bytes',max_file_bytes,1_048_576),
-                           ('max_total_bytes',max_total_bytes,16_777_216)]:
-        if type(value) is not int or not 1<=value<=cap:
+    # Each cap is optional; None means unlimited (owner decision 2026-12-05).
+    for name,value in [('max_files',max_files),('max_file_bytes',max_file_bytes),('max_total_bytes',max_total_bytes)]:
+        if value is not None and (type(value) is not int or value<1):
             raise SnapshotError(f'invalid {name}')
     entries=[]; seen=set(); directories=set(); canonical_dirs={}; total=0
     for path,body in files:
-        if len(entries)>=max_files:
+        if max_files is not None and len(entries)>=max_files:
             raise SnapshotError('too many files')
         path=_portable_agent_path(path)
         key=path.casefold()
@@ -81,10 +81,10 @@ def identify(files: Iterable[tuple[str,bytes]], *, max_files=1000,
                 raise SnapshotError('directory collision')
             canonical_dirs[dkey]=directory
             directories.add(dkey)
-        if type(body) is not bytes or len(body)>max_file_bytes:
+        if type(body) is not bytes or (max_file_bytes is not None and len(body)>max_file_bytes):
             raise SnapshotError('invalid or oversized file body')
         total+=len(body)
-        if total>max_total_bytes:
+        if max_total_bytes is not None and total>max_total_bytes:
             raise SnapshotError('snapshot size limit exceeded')
         seen.add(key)
         entries.append(FileIdentity(path,len(body),hashlib.sha256(body).hexdigest()))

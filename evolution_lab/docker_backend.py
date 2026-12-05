@@ -47,7 +47,7 @@ def _close_pipe(selector: selectors.BaseSelector, pipe) -> None:
     pipe.close()
 
 
-def _run_command(argv: tuple[str, ...], *, stdin: bytes = b'', max_bytes: int,
+def _run_command(argv: tuple[str, ...], *, stdin: bytes = b'', max_bytes: int | None,
                  deadline: float, cancellation: Event | None = None) -> _CommandResult:
     """Bound combined pipe output and cancel the subprocess client's group."""
     if os.name != 'posix':
@@ -87,14 +87,14 @@ def _run_command(argv: tuple[str, ...], *, stdin: bytes = b'', max_bytes: int,
                         continue
 
                     try:
-                        chunk = os.read(pipe.fileno(), min(16_384, max_bytes - total + 1))
+                        chunk = os.read(pipe.fileno(), 65_536 if max_bytes is None else min(16_384, max_bytes - total + 1))
                     except BlockingIOError:
                         continue
                     if not chunk:
                         _close_pipe(selector, pipe)
                         continue
                     total += len(chunk)
-                    if total > max_bytes:
+                    if max_bytes is not None and total > max_bytes:
                         raise FixtureOutputLimit('fixture client output exceeds the byte limit')
                     if pipe is process.stdout:
                         stdout.extend(chunk)
@@ -173,9 +173,9 @@ class LocalDockerBackend:
         return self._inspection(payload)
 
     def start_attached(self, identifier: str, stdin: bytes, *, deadline: float,
-                       cancellation: Event | None, max_output_bytes: int) -> bytes:
-        if (type(stdin) is not bytes or len(stdin) > 16_384
-                or type(max_output_bytes) is not int or not 1 <= max_output_bytes <= SandboxPlan.max_output_bytes):
+                       cancellation: Event | None, max_output_bytes: int | None) -> bytes:
+        if (type(stdin) is not bytes
+                or max_output_bytes is not None and (type(max_output_bytes) is not int or max_output_bytes < 1)):
             raise SandboxError('fixture attachment exceeds its input or output bounds')
         return self._invoke('container', 'start', '--attach', '--interactive', _container_id(identifier),
                             deadline=deadline, cancellation=cancellation, stdin=stdin,

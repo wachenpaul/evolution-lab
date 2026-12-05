@@ -2,9 +2,9 @@
 
 `evolution_lab.sandbox` builds an immutable Docker create specification for a single synthetic fixture worker. The trusted supervisor supplies the full local image ID and verifies it against Docker image inspect data before planning container creation. This ID identifies the reviewed image configuration and its layer identities. Pin and review the image and fixture entrypoint on the authorized host before approving it for use.
 
-`FixtureRequest` contains a fixture ID and up to 32 named scalar inputs. Its versioned UTF-8 JSON goes through standard input with a 16 KiB byte limit. All requests use the same executable and protocol argument. The fixture executable is responsible for treating every input as data. It receives only authorized public inputs from the broker.
+`FixtureRequest` contains a fixture ID and up to 32 named scalar inputs. Its versioned UTF-8 JSON goes through standard input without a size limit. All requests use the same executable and protocol argument. The fixture executable is responsible for treating every input as data. It receives only authorized public inputs from the broker.
 
-The specification requires Linux/amd64, the local image ID, disabled pulling, a fixed non-root UID/GID, a read-only root filesystem, a private PID/IPC/cgroup environment, a disabled network, dropped capabilities, and no new privileges. It permits a 16 MiB writable `/work` tmpfs with `noexec`, `nosuid` and `nodev`, plus an 8 MiB Docker shared-memory allocation. CPU, memory including swap, and PIDs are capped at one CPU, 256 MiB and 64 PIDs. The environment contains three fixed variables. The plan includes a 30-second supervisor deadline and a shared 64 KiB output budget. Enforce both in the supervisor when attaching the worker streams.
+The specification requires Linux/amd64, the local image ID, disabled pulling, a fixed non-root UID/GID, a read-only root filesystem, a private PID/IPC/cgroup environment, a disabled network, dropped capabilities, and no new privileges. It permits a writable `/work` tmpfs with `noexec`, `nosuid` and `nodev` and no size of its own, plus a 16 GiB Docker shared-memory allocation. Memory including swap is capped at 16 GiB; tmpfs and shared memory count against that cap (owner decision, see [DECISIONS](DECISIONS.md)). CPU and PIDs stay capped at one CPU and 64 PIDs. The environment contains three fixed variables. The plan includes a 30-second supervisor deadline, which the supervisor enforces when attaching the worker streams. Container output has no size limit by default; a caller can still set one.
 
 The intended supervisor sequence is:
 
@@ -39,7 +39,7 @@ Candidate workers edit their agent code in a host directory that the supervisor 
 
 - the path is canonical and absolute, contains no links, and is a private (`0700`) directory owned by the supervisor;
 - its filesystem is mounted `noexec,nosuid,nodev`;
-- the whole filesystem is at most the configured size (64 MiB by default, 1 GiB at most). A bind mount has no size limit of its own, so a dedicated small filesystem is the limit. A candidate that fills it only makes jobs on that filesystem fail.
+- if the operator configures `--workspace-max-bytes`, the whole filesystem is at most that size. By default there is no size limit (owner decision, see [DECISIONS](DECISIONS.md)). A bind mount has no size limit of its own, so a dedicated filesystem is the limit. A candidate that fills it only makes jobs on that filesystem fail.
 
 The supervisor repeats these checks before every job. For each job it creates a fresh directory, writes the parent's `agent/` files into it through pinned descriptors and binds that directory as the worker's `/work`. Docker applies the source filesystem's `noexec,nosuid,nodev` flags inside the container. A supervisor running as root hands the directory to UID/GID 10001 and runs the worker as that user. A non-root supervisor runs the worker under its own UID and GID, which must not be root. The other sandbox settings are unchanged: no network, read-only root filesystem, no capabilities, no new privileges, and the same CPU, memory and process limits.
 

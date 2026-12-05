@@ -15,7 +15,7 @@ IMAGE_ID = 'sha256:' + 'a' * 64
 CONTAINER_ID = 'b' * 64
 ENTRYPOINT = '/usr/local/bin/evolution-lab-fixture'
 ENVIRONMENT = ['PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8', 'HOME=/work']
-TMPFS = 'rw,noexec,nosuid,nodev,size=16777216,mode=1777'
+TMPFS = 'rw,noexec,nosuid,nodev,mode=1777'
 
 
 def image_inspect():
@@ -41,8 +41,8 @@ def container_inspect():
             'CapDrop': ['ALL'], 'CapAdd': None, 'SecurityOpt': ['no-new-privileges=true'],
             'IpcMode': 'private', 'CgroupnsMode': 'private', 'PidMode': '', 'UTSMode': '', 'UsernsMode': '',
             'Runtime': 'runc', 'Tmpfs': {'/work': TMPFS}, 'Init': False,
-            'NanoCpus': 1_000_000_000, 'Memory': 268_435_456, 'MemorySwap': 268_435_456,
-            'PidsLimit': 64, 'ShmSize': 8_388_608, 'AutoRemove': False, 'PublishAllPorts': False,
+            'NanoCpus': 1_000_000_000, 'Memory': 16 * 1024**3, 'MemorySwap': 16 * 1024**3,
+            'PidsLimit': 64, 'ShmSize': 16 * 1024**3, 'AutoRemove': False, 'PublishAllPorts': False,
             'LogConfig': {'Type': 'none', 'Config': {}},
             'RestartPolicy': {'Name': 'no', 'MaximumRetryCount': 0},
             'MaskedPaths': ['/proc/kcore', '/proc/keys', '/proc/timer_list', '/sys/firmware'],
@@ -80,7 +80,7 @@ class SandboxTests(unittest.TestCase):
             'inputs': {'count': 3, 'enabled': True, 'title': 'München'},
         })
         self.assertEqual(self.plan.wall_seconds, 30)
-        self.assertEqual(self.plan.max_output_bytes, 65_536)
+        self.assertIsNone(self.plan.max_output_bytes)
         with self.assertRaises(FrozenInstanceError):
             self.plan.image = PinnedSandboxImage('sha256:' + 'c' * 64)
 
@@ -92,11 +92,12 @@ class SandboxTests(unittest.TestCase):
             ('../file', ()), ('x', [('mutable', 1)]), ('x', (('bad', {}),)),
             ('x', (('bad', 1.5),)), ('x', (('bad/path', 1),)),
             ('x', (('field', 1), ('field', 2))), ('x', (('big', 2**53),)),
-            ('x', (('big', 'a' * 16_384),)), ('x', (('surrogate', '\ud800'),)),
+            ('x', (('surrogate', '\ud800'),)),
         ]
         for identifier, inputs in requests:
             with self.subTest(identifier=identifier, input_type=type(inputs)), self.assertRaises(SandboxError):
                 FixtureRequest(identifier, inputs)
+        self.assertGreater(len(FixtureRequest('x', (('large', 'a' * 1_000_000),)).stdin), 1_000_000)
 
     def test_image_metadata_checks_pin_and_rejects_extra_fixture_authority(self):
         instances = []

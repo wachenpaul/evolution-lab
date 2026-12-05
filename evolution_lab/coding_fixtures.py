@@ -20,7 +20,7 @@ from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdi
 
 
 VERSION = 'coding-fixtures-v1'
-_LIMIT = 65_536
+_LIMIT = None  # optional output cap; None means unlimited
 _INSTRUCTIONS = {
     Family.NORMALIZE_TAGS: ('Read one JSON document containing an examples array of tag lists. For each list, '
                             'strip surrounding whitespace, case-fold and normalize to NFC. Remove blank values '
@@ -53,7 +53,7 @@ class CodingCase:
 
     def evaluate(self, output: bytes | None) -> Evaluation:
         checks = self.trusted_case.checks
-        if type(output) is not bytes or len(output) > _LIMIT:
+        if type(output) is not bytes or (_LIMIT is not None and len(output) > _LIMIT):
             return verify(self.trusted_case, observed_state=None)
         try:
             results = json.loads(output.decode('utf-8'))

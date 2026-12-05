@@ -368,12 +368,24 @@ class LocalProviderTests(unittest.TestCase):
                                    retry_delay=0).complete(REQUEST)
         self.assertEqual((result.status, result.attempts), (ProviderStatus.CONNECTION_ERROR, 2))
 
-    def test_request_validation_and_size_limit_require_no_io(self):
+    def test_request_validation_requires_no_io(self):
         for request in (ChatRequest(MODEL, (), 32), ChatRequest(MODEL, REQUEST.messages, True),
-                        ChatRequest(MODEL, (ChatMessage(MessageRole.USER, 'a' * 1024 * 1024),), 32),
                         ChatRequest(MODEL, (ChatMessage(MessageRole.TOOL, 'missing correlation'),), 32),
                         ChatRequest(MODEL, REQUEST.messages, 32, seed=True),
                         ChatRequest(MODEL, REQUEST.messages, 32, temperature=float('nan'))):
             with self.subTest(request_type=type(request)), self.assertRaises(ValueError):
                 self.provider().complete(request)
+        self.assertEqual(self.server.requests, [])
+
+    def test_request_size_and_message_count_are_unlimited_by_default_and_optional_caps_hold(self):
+        import evolution_lab.local_provider as module
+        from unittest.mock import patch
+        self.assertIsNone(module.MAX_REQUEST_BYTES)
+        self.assertIsNone(module.MAX_MESSAGES)
+        large = ChatRequest(MODEL, (ChatMessage(MessageRole.USER, 'a' * 2 * 1024 * 1024),), 32)
+        with patch.object(module, 'MAX_REQUEST_BYTES', 1024 * 1024), self.assertRaises(ValueError):
+            self.provider().complete(large)
+        many = ChatRequest(MODEL, REQUEST.messages * 3, 32)
+        with patch.object(module, 'MAX_MESSAGES', 2), self.assertRaises(ValueError):
+            self.provider().complete(many)
         self.assertEqual(self.server.requests, [])

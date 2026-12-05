@@ -28,7 +28,7 @@ class FixtureBackend(Protocol):
     def inspect(self, identifier: str, *, deadline: float, cancellation: Event | None) -> object: ...
 
     def start_attached(self, identifier: str, stdin: bytes, *, deadline: float,
-                       cancellation: Event | None, max_output_bytes: int) -> bytes: ...
+                       cancellation: Event | None, max_output_bytes: int | None) -> bytes: ...
 
     def remove(self, identifier: str, *, deadline: float) -> None: ...
 
@@ -162,7 +162,7 @@ def execute_fixture(backend: FixtureBackend, approval: FixtureHostApproval, requ
         _check(expires, cancellation)
         captured = backend.start_attached(identifier, plan.stdin, max_output_bytes=plan.max_output_bytes, **limits)
         _check(expires, cancellation)
-        if type(captured) is not bytes or len(captured) > plan.max_output_bytes:
+        if type(captured) is not bytes or (plan.max_output_bytes is not None and len(captured) > plan.max_output_bytes):
             outcome = FixtureLifecycleOutcome.OUTPUT_LIMIT
         else:
             exit_code = _exit_status(backend.inspect(identifier, **limits), identifier, approval.image)

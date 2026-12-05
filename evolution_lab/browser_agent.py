@@ -14,19 +14,20 @@ from threading import Event
 import time
 
 from .benchmarks import BenchmarkCase, BenchmarkError
-from .browser_broker import MAX_ELEMENTS, MAX_VALUE, BrowserError, BrowserSession, ChromiumLauncher
+from .browser_broker import (MAX_ELEMENTS, MAX_VALUE, BrowserError, BrowserSession, ChromiumLauncher,
+                             valid_action_arguments)
 from .browser_fixture import BrowserFixture
 from .fixture_agent import (AgentBudget, AgentObserver, AgentOutcome, AgentResult, FixtureProvider, ToolFailure,
                             ToolRejected, run_tool_session)
 from .local_provider import ChatMessage, FunctionTool, MessageRole
 
 
-MAX_OBSERVATION_BYTES = 16 * 1024
+MAX_OBSERVATION_BYTES = None  # optional tool-message cap; None means unlimited
 _SYSTEM = ('Work on the synthetic web page using only the browser tools. Elements are identified by the index '
            'shown in the latest page observation. Fill or select a field, then click the button that applies it. '
            'When the task is done, return your final response.')
-_INDEX = {'type': 'integer', 'minimum': 0, 'maximum': MAX_ELEMENTS - 1}
-_VALUE = {'type': 'string', 'maxLength': MAX_VALUE}
+_INDEX = {'type': 'integer', 'minimum': 0} | ({} if MAX_ELEMENTS is None else {'maximum': MAX_ELEMENTS - 1})
+_VALUE = {'type': 'string'} | ({} if MAX_VALUE is None else {'maxLength': MAX_VALUE})
 BROWSER_TOOLS = (
     FunctionTool('browser_observe', 'Read the current page and its indexed interactive elements.',
                  {'type': 'object', 'properties': {}, 'additionalProperties': False}),
@@ -44,11 +45,11 @@ _ACTIONS = {'browser_fill': 'fill', 'browser_select': 'select', 'browser_click':
 
 
 def _encode(accepted: bool, page: dict) -> str:
-    """Bound one tool message by trimming page text first and elements second."""
+    """Encode one tool message; with a cap, trim page text first and elements second."""
     page = dict(page)
     while True:
         text = json.dumps({'accepted': accepted, 'page': page}, ensure_ascii=True, separators=(',', ':'))
-        if len(text) <= MAX_OBSERVATION_BYTES:
+        if MAX_OBSERVATION_BYTES is None or len(text) <= MAX_OBSERVATION_BYTES:
             return text
         if len(page.get('text', '')) > 500:
             page['text'] = page['text'][:len(page['text']) // 2]
@@ -64,7 +65,7 @@ def _arguments(name: str, values: dict) -> tuple[int, str]:
         raise ToolRejected('browser tool arguments do not match the declared schema')
     index = values.get('index', 0)
     value = values.get('value', '')
-    if type(index) is not int or not 0 <= index < MAX_ELEMENTS or type(value) is not str or len(value) > MAX_VALUE:
+    if not valid_action_arguments(index, value):
         raise ToolRejected('browser tool arguments are out of range')
     return index, value
 

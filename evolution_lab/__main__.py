@@ -141,7 +141,7 @@ def _parser():
         if mode == 'workspace batch':
             execution.add_argument('--workspace-root', type=Path, required=True,
                                    help='private directory on a dedicated size-bounded noexec,nosuid,nodev filesystem')
-            execution.add_argument('--workspace-max-bytes', type=int, default=64 * 1024 * 1024)
+            execution.add_argument('--workspace-max-bytes', type=int, default=None)
         if mode == 'coding reference':
             execution.add_argument('--family', choices=FAMILIES, required=True)
             execution.add_argument('--candidate-sha256')

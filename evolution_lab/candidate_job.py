@@ -33,7 +33,7 @@ from .snapshot_archive import SnapshotArchive, read_snapshot_archive
 
 
 _JOB_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
-MAX_DIFF_BYTES = 1024 * 1024
+MAX_DIFF_BYTES = None  # optional preview cap; None means the full diff
 MAX_BATCH_JOBS = 8
 MAX_BATCH_SLOTS = 4
 
@@ -150,7 +150,7 @@ def workspace_diff(parent: SnapshotArchive, child: SnapshotArchive) -> bytes:
             chunk = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of file\n'
                             for line in lines)
         encoded = chunk.encode('utf-8')
-        if size + len(encoded) > MAX_DIFF_BYTES:
+        if MAX_DIFF_BYTES is not None and size + len(encoded) > MAX_DIFF_BYTES:
             chunks.append(b'... diff truncated at the archive preview limit\n')
             break
         chunks.append(encoded)

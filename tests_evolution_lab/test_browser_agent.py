@@ -101,6 +101,26 @@ class PageReadingModel:
         return reply(content='Done.')
 
 
+class BrowserLimitTests(unittest.TestCase):
+    def test_observation_and_actions_are_unlimited_by_default_and_optional_caps_hold(self):
+        from unittest.mock import patch
+        import evolution_lab.browser_agent as agent
+        import evolution_lab.browser_broker as broker
+        self.assertIsNone(broker.MAX_ELEMENTS)
+        self.assertIsNone(broker.MAX_VALUE)
+        self.assertNotIn('maximum', BROWSER_TOOLS[1].parameters['properties']['index'])
+        self.assertTrue(broker.valid_action_arguments(10_000, 'x' * 100_000))
+        self.assertFalse(broker.valid_action_arguments(-1, 'x'))
+        self.assertFalse(broker.valid_action_arguments(True, 'x'))
+        page = {'title': 't', 'text': 'y' * 100_000, 'elements': [{'index': i} for i in range(1000)]}
+        self.assertEqual(json.loads(agent._encode(True, page))['page'], page)
+        with patch.object(broker, 'MAX_ELEMENTS', 200), patch.object(broker, 'MAX_VALUE', 512):
+            self.assertFalse(broker.valid_action_arguments(200, 'x'))
+            self.assertFalse(broker.valid_action_arguments(0, 'x' * 513))
+        with patch.object(agent, 'MAX_OBSERVATION_BYTES', 16 * 1024):
+            self.assertLessEqual(len(agent._encode(True, page)), 16 * 1024)
+
+
 @unittest.skipIf(CHROMIUM is None, 'headless Chromium is not installed')
 class BrowserBrokerTests(unittest.TestCase):
     def setUp(self):
@@ -127,7 +147,7 @@ class BrowserBrokerTests(unittest.TestCase):
 
     def test_out_of_contract_arguments_end_the_session(self):
         for arguments in ({'index': '0', 'value': 'x'}, {'index': 0}, {'index': 0, 'value': 'x', 'script': 'x'},
-                          {'index': 999, 'value': 'x'}):
+                          {'index': -1, 'value': 'x'}):
             with self.subTest(arguments=arguments):
                 call = ToolCall('bad', 'browser_fill', json.dumps(arguments))
 

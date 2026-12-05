@@ -35,7 +35,9 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaises(SnapshotError): identify([('agent/a.py',b'12')],max_file_bytes=1)
         with self.assertRaises(SnapshotError): identify([('agent/a.py',b'12'),('agent/b.py',b'34')],max_total_bytes=3)
         with self.assertRaises(SnapshotError): identify([('agent/a.py',b''),('agent/b.py',b'')],max_files=1)
-        with self.assertRaises(SnapshotError): identify([('agent/a.py',b'')],max_files=1001)
+        with self.assertRaises(SnapshotError): identify([('agent/a.py',b'')],max_files=0)
+        many=[(f'agent/m{i}.py',bytes(2048)) for i in range(1200)]
+        self.assertEqual(len(identify(many).files),1200)
 
     def test_empty_or_mutable_input_rejected(self):
         with self.assertRaises(SnapshotError): identify([])

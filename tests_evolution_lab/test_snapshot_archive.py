@@ -107,13 +107,17 @@ class SnapshotArchiveTests(unittest.TestCase):
         data = archive(entries)
         result = read_snapshot_archive(data, max_files=2, max_file_bytes=3, max_total_bytes=5)
         self.assertEqual(result.identity, identify(entries))
-        for limits in ({"max_files": 1}, {"max_file_bytes": 2}, {"max_total_bytes": 4}, {"max_files": 1001}):
+        for limits in ({"max_files": 1}, {"max_file_bytes": 2}, {"max_total_bytes": 4}, {"max_files": 0}):
             with self.subTest(limits=limits), self.assertRaises(SnapshotError):
                 read_snapshot_archive(data, **limits)
 
+    def test_default_has_no_size_or_count_cap(self):
+        entries = [("agent/large.py", bytes(3 * 1024 * 1024))] + [(f"agent/m{i}.py", b"x") for i in range(1100)]
+        self.assertEqual(len(read_snapshot_archive(archive(entries)).files), 1101)
+
     def test_rejects_empty_compressed_mutable_oversize_or_non_ustar_archives(self):
         for data in (b"", archive([]), gzip.compress(self.data), bytearray(self.data),
-                     bytes(18 * 1024 * 1024), archive([("agent/example.py", b"x")], format=tarfile.GNU_FORMAT)):
+                     bytes(18 * 1024 * 1024), archive([("agent/example.py", b"x")], format=tarfile.GNU_FORMAT)):  # zero blocks: no files
             with self.subTest(type=type(data).__name__, length=len(data)), self.assertRaises(SnapshotError):
                 read_snapshot_archive(data)
 

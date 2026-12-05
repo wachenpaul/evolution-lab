@@ -39,9 +39,9 @@ def prepare_coding_context(context: Path, *, source: Path | None = None, expecte
     if not source.is_file():
         raise ValueError('candidate source must be a regular file')
     with source.open('rb') as stream:
-        code = stream.read(65_537)
+        code = stream.read()
     code_sha = hashlib.sha256(code).hexdigest()
-    if not 1 <= len(code) <= 65_536 or (expected_sha256 is not None and code_sha != expected_sha256):
+    if not code or (expected_sha256 is not None and code_sha != expected_sha256):
         raise ValueError('candidate source length or digest differs from the reviewed input')
     paths = [(_PYTHON, Path('/usr/bin/python3.13')), (_LOADER, _LOADER)]
     paths.extend((path, path) for path in _SHARED_LIBRARIES)

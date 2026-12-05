@@ -1,7 +1,8 @@
 from threading import Event
 import unittest
+from unittest.mock import patch
 
-from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage
+from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage, SandboxPlan
 from evolution_lab.sandbox_lifecycle import FixtureHostApproval, FixtureLifecycleOutcome, execute_fixture
 from test_sandbox import CONTAINER_ID, IMAGE_ID, container_inspect, image_inspect
 
@@ -71,7 +72,7 @@ class SandboxLifecycleTests(unittest.TestCase):
         self.assertEqual(result.output, self.backend.output)
         self.assertEqual([item[0] for item in self.backend.calls],
                          ['image', 'create', 'inspect', 'start', 'inspect', 'remove', 'exists'])
-        self.assertEqual(self.backend.calls[3][2:], (self.request.stdin, 65_536))
+        self.assertEqual(self.backend.calls[3][2:], (self.request.stdin, None))
 
     def test_bad_prestart_inspection_never_starts_and_still_cleans_up(self):
         self.backend.invalid_inspect = True
@@ -106,7 +107,11 @@ class SandboxLifecycleTests(unittest.TestCase):
 
     def test_failed_or_oversized_worker_never_yields_artifact_bytes(self):
         self.backend.output = b'x' * 65_537
-        result = self.execute()
+        self.assertEqual(self.execute().output, self.backend.output)
+        self.backend = FixtureBackend()
+        self.backend.output = b'x' * 65_537
+        with patch.object(SandboxPlan, 'max_output_bytes', 65_536):
+            result = self.execute()
         self.assertEqual(result.outcome, FixtureLifecycleOutcome.OUTPUT_LIMIT)
         self.assertTrue(result.cleanup_confirmed)
         self.assertIsNone(result.output)

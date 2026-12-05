@@ -18,15 +18,16 @@ from .snapshot_archive import write_snapshot_archive
 
 @dataclass(frozen=True, slots=True)
 class ExportLimits:
-    files: int = 1_000
-    file_bytes: int = 1_048_576
-    total_bytes: int = 16_777_216
-    entries: int = 2_000
+    """Optional capture caps. ``None`` (the default) means unlimited."""
+
+    files: int | None = None
+    file_bytes: int | None = None
+    total_bytes: int | None = None
+    entries: int | None = None
 
     def __post_init__(self):
-        limits = ((self.files, 1_000), (self.file_bytes, 1_048_576),
-                  (self.total_bytes, 16_777_216), (self.entries, 2_000))
-        if any(type(value) is not int or not 1 <= value <= maximum for value, maximum in limits):
+        if any(value is not None and (type(value) is not int or value < 1)
+               for value in (self.files, self.file_bytes, self.total_bytes, self.entries)):
             raise SnapshotError('invalid workspace capture limits')
 
 
@@ -83,7 +84,7 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
     def walk(reference: int, relative: str, depth: int) -> None:
         nonlocal entries, total
         entries += 1
-        if entries > limits.entries or depth > 24 or _mount_id(reference) != root_mount:
+        if (limits.entries is not None and entries > limits.entries) or depth > 24 or _mount_id(reference) != root_mount:
             raise SnapshotError('snapshot exceeds tree limits or crosses a mount boundary')
         folded = relative.casefold()
         if folded in paths:
@@ -103,7 +104,9 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
         if relative == 'agent' or not stat.S_ISREG(initial.st_mode) or initial.st_nlink != 1:
             raise SnapshotError('snapshot accepts only single-link regular files below agent/')
         _portable_agent_path(relative)
-        if len(files) >= limits.files or initial.st_size > min(limits.file_bytes, limits.total_bytes - total):
+        if ((limits.files is not None and len(files) >= limits.files)
+                or (limits.file_bytes is not None and initial.st_size > limits.file_bytes)
+                or (limits.total_bytes is not None and initial.st_size > limits.total_bytes - total)):
             raise SnapshotError('snapshot exceeds file or byte limits')
         files.append((relative, _read_file(reference, initial)))
         total += initial.st_size

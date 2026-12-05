@@ -162,10 +162,13 @@ class WorkspaceRootTests(unittest.TestCase):
         self.root()
         for evidence in (FilesystemEvidence(BOUNDED.total_bytes, REQUIRED_FLAGS & ~os.ST_NOEXEC),
                          FilesystemEvidence(BOUNDED.total_bytes, REQUIRED_FLAGS & ~os.ST_NODEV),
-                         FilesystemEvidence(2 * 1024 * 1024 * 1024, REQUIRED_FLAGS),
                          FilesystemEvidence(0, REQUIRED_FLAGS)):
             with self.subTest(evidence=evidence), self.assertRaises(WorkspaceError):
                 self.root(filesystem=lambda _fd, evidence=evidence: evidence)
+        large = FilesystemEvidence(2 * 1024 * 1024 * 1024, REQUIRED_FLAGS)
+        self.root(filesystem=lambda _fd: large).close()
+        with self.assertRaises(WorkspaceError):
+            self.root(filesystem=lambda _fd: large, max_filesystem_bytes=1024 * 1024 * 1024)
         self.path.chmod(0o750)
         with self.assertRaises(WorkspaceError):
             self.root()

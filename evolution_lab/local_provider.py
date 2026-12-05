@@ -31,8 +31,8 @@ from .provider_protocol import (
 )
 
 
-MAX_REQUEST_BYTES = 1024 * 1024
-MAX_MESSAGES = 256
+MAX_REQUEST_BYTES = None  # optional cap; None means unlimited
+MAX_MESSAGES = None  # optional cap; None means unlimited
 MAX_COMPLETION_TOKENS = 64 * 1024
 CHAT_ROUTE = '/v1/chat/completions'
 REASONING_EFFORTS = frozenset({'none', 'low', 'medium', 'high', 'xhigh'})
@@ -251,7 +251,7 @@ class _LoopbackConnection(http.client.HTTPConnection):
 
 
 def _bounded_text(value, limit, label, *, allow_empty=False):
-    if (not isinstance(value, str) or len(value) > limit
+    if (not isinstance(value, str) or (limit is not None and len(value) > limit)
             or (not allow_empty and not value.strip())):
         raise ValueError(f'invalid {label}')
     return value
@@ -305,7 +305,8 @@ def _request_body(request, reasoning_field, budget):
     if not isinstance(request, ChatRequest):
         raise ValueError('invalid chat request')
     _bounded_text(request.model, 256, 'model identity')
-    if not isinstance(request.messages, tuple) or not 1 <= len(request.messages) <= MAX_MESSAGES:
+    if not isinstance(request.messages, tuple) or not request.messages or (
+            MAX_MESSAGES is not None and len(request.messages) > MAX_MESSAGES):
         raise ValueError('invalid chat messages')
     if type(request.max_completion_tokens) is not int or not 1 <= request.max_completion_tokens <= MAX_COMPLETION_TOKENS:
         raise ValueError('invalid completion token limit')
@@ -339,7 +340,7 @@ def _request_body(request, reasoning_field, budget):
         for part in encoder.iterencode(payload):
             budget.remaining()
             raw = part.encode('utf-8')
-            if len(body) + len(raw) > MAX_REQUEST_BYTES:
+            if MAX_REQUEST_BYTES is not None and len(body) + len(raw) > MAX_REQUEST_BYTES:
                 raise ValueError('chat request exceeds byte limit')
             body.extend(raw)
     except (TypeError, RecursionError, UnicodeEncodeError):

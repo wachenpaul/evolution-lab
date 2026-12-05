@@ -27,8 +27,6 @@ from .workspace_export import ExportLimits, capture_workspace
 
 
 REQUIRED_FLAGS = os.ST_NOEXEC | os.ST_NOSUID | os.ST_NODEV
-DEFAULT_FILESYSTEM_BYTES = 64 * 1024 * 1024
-MAX_FILESYSTEM_BYTES = 1024 * 1024 * 1024
 WORKER_USER_AS_ROOT = (10001, 10001)
 _JOB_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 _DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -87,12 +85,12 @@ def _remove_entries(directory: int) -> None:
 
 
 class WorkspaceRoot:
-    """A verified, private directory on a dedicated bounded filesystem."""
+    """A verified, private directory on a dedicated noexec, nosuid, nodev filesystem."""
 
-    def __init__(self, path: str | Path, *, max_filesystem_bytes: int = DEFAULT_FILESYSTEM_BYTES,
+    def __init__(self, path: str | Path, *, max_filesystem_bytes: int | None = None,
                  limits: ExportLimits = ExportLimits(),
                  filesystem: Callable[[int], FilesystemEvidence] = _fstatvfs):
-        if (type(max_filesystem_bytes) is not int or not 1 <= max_filesystem_bytes <= MAX_FILESYSTEM_BYTES
+        if ((max_filesystem_bytes is not None and (type(max_filesystem_bytes) is not int or max_filesystem_bytes < 1))
                 or type(limits) is not ExportLimits or not callable(filesystem)):
             raise WorkspaceError('invalid workspace root settings')
         if not hasattr(os, 'O_PATH'):
@@ -154,8 +152,8 @@ class WorkspaceRoot:
             raise WorkspaceError('workspace filesystem evidence is unavailable')
         if evidence.flags & REQUIRED_FLAGS != REQUIRED_FLAGS:
             raise WorkspaceError('workspace filesystem must be mounted noexec, nosuid and nodev')
-        if not 0 < evidence.total_bytes <= self._max_bytes:
-            raise WorkspaceError('workspace filesystem is not a dedicated size-bounded filesystem')
+        if evidence.total_bytes <= 0 or (self._max_bytes is not None and evidence.total_bytes > self._max_bytes):
+            raise WorkspaceError('workspace filesystem exceeds the configured size bound')
         return evidence
 
     def _chown(self, fd: int) -> None:

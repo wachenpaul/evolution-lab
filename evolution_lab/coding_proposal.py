@@ -101,14 +101,14 @@ def _source(output: ChatResponse, family: Family) -> bytes | None:
     if output.finish_reason is not FinishReason.TOOL_CALLS or output.refusal or len(output.tool_calls) != 1:
         return None
     call = output.tool_calls[0]
-    if call.name != _TOOL.name or len(call.arguments) > 65_536:
+    if call.name != _TOOL.name:
         return None
     try:
         arguments = call.decode_arguments()
         if set(arguments) != {'source'} or type(arguments['source']) is not str:
             return None
         raw = arguments['source'].encode('utf-8')
-        if not 1 <= len(raw) <= 16_384:
+        if not raw:
             return None
         tree = ast.parse(raw.decode('utf-8'), mode='exec')
     except (StreamProtocolError, SyntaxError, RecursionError, ValueError):

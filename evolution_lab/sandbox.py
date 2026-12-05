@@ -22,17 +22,17 @@ class SandboxError(ValueError):
 
 _FIXTURE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}')
 CODING_SOURCE_LABEL = 'org.evolution-lab.coding-source-sha256'
-_INPUT_BYTES = 16_384
 _ENTRYPOINT = '/usr/local/bin/evolution-lab-fixture'
 _WORKDIR = '/work'
 _USER = '10001:10001'
 _HOSTNAME = 'evolution-lab-fixture'
 _MODE = 'fixture-v1'
 _ENV = ('PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8', f'HOME={_WORKDIR}')
-_TMPFS = 'rw,noexec,nosuid,nodev,size=16777216,mode=1777'
+# Scratch and shared memory count against the container's memory limit.
+_TMPFS = 'rw,noexec,nosuid,nodev,mode=1777'
 _CPUS = 1
-_MEMORY = 268_435_456
-_SHM = 8_388_608
+_MEMORY = 16 * 1024**3
+_SHM = 16 * 1024**3
 _PIDS = 64
 _STOP_TIMEOUT = 2
 _SECURITY = 'no-new-privileges=true'
@@ -78,8 +78,7 @@ class FixtureRequest:
                 raise SandboxError('invalid or duplicate fixture input name')
             kind = type(value)
             if (value is not None and kind not in (bool, int, str)
-                or kind is int and abs(value) > MAX_SAFE_INTEGER
-                or kind is str and len(value) > _INPUT_BYTES):
+                or kind is int and abs(value) > MAX_SAFE_INTEGER):
                 raise SandboxError('invalid fixture input value')
             members[name] = value
         try:
@@ -87,8 +86,6 @@ class FixtureRequest:
                                  ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8') + b'\n'
         except UnicodeEncodeError:
             raise SandboxError('fixture input must encode as UTF-8') from None
-        if len(payload) > _INPUT_BYTES:
-            raise SandboxError('fixture input exceeds the byte limit')
         object.__setattr__(self, 'stdin', payload)
 
 
@@ -122,7 +119,7 @@ class SandboxPlan:
     request: FixtureRequest = field(repr=False)
     workspace: WorkspaceMount | None = None
     wall_seconds: ClassVar[int] = 30
-    max_output_bytes: ClassVar[int] = 65_536
+    max_output_bytes: ClassVar[int | None] = None  # None: no output cap
 
     def __post_init__(self) -> None:
         if type(self.image) is not PinnedSandboxImage or type(self.request) is not FixtureRequest:
