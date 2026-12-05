@@ -7,21 +7,21 @@ publication and cleanup accounting remain on the trusted side.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import Enum
 import hashlib
 import json
 import re
 from threading import Event
-import time
 
 from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
 from .artifacts import ArtifactInfo, ArtifactKind
-from .control import ControlLedger, WorkerCancellation
+from .control import ControlLedger
 from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdict, verify
+from .ledger_fixture import run_ledger_fixture
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage, SandboxPlan
-from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome, execute_fixture
+from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome
 from .snapshot import SnapshotError
 from .snapshot_archive import read_snapshot_archive
 
@@ -70,30 +70,14 @@ def execute_snapshot_job(ledger: ControlLedger, run_id: str, manifest: RunManife
     """Reserve one fixture, require known cleanup, and verify its output independently."""
     if type(manifest) is not RunManifest or type(job) is not SnapshotJob or type(approval) is not FixtureHostApproval:
         raise ValueError('typed run manifest, job and trusted host approval required')
-    worker_cancel = WorkerCancellation(ledger, run_id, job.job_id, cancellation)
-    run = ledger.view(run_id)
-    if (run['manifest'] != asdict(manifest)
-            or run['preflight_ref'] != approval.preflight_report_sha256
-            or manifest.policy_sha256 != approval.host_policy_sha256
-            or manifest.benchmark_suite_sha256 != job.fingerprint(approval.image)):
-        raise ValueError('snapshot fixture does not match the recorded run and host approval')
-
     case = TrustedCase(job.job_id, job.split, PublicTask('Export the reviewed snapshot.'),
                        (Check('snapshot identity', 'sha256', manifest.candidate_sha256),))
-    ledger.reserve(run_id, job.job_id, tokens=1, steps=1, wall_seconds=job.wall_seconds)
-    try:
-        fixture = execute_fixture(backend, approval, job.request, deadline=time.monotonic() + job.wall_seconds,
-                                  cancellation=worker_cancel)
-    except BaseException:
-        ledger.mark_worker_uncertain(run_id, job.job_id)
-        raise
+    fixture = run_ledger_fixture(ledger, run_id, manifest, approval, backend, job.request, job_id=job.job_id,
+                                 fingerprint=job.fingerprint(approval.image), wall_seconds=job.wall_seconds,
+                                 steps=1, cancellation=cancellation)
     if not fixture.cleanup_confirmed:
-        ledger.mark_worker_uncertain(run_id, job.job_id, worker_ref=fixture.container_id)
         return SnapshotJobResult(SnapshotJobOutcome.RECOVERY_REQUIRED)
-
-    state = ledger.view(run_id)['state']
-    if (fixture.outcome in (FixtureLifecycleOutcome.CANCELLED, FixtureLifecycleOutcome.TIMED_OUT)
-            or state not in ('RUNNING', 'DRAINING') or worker_cancel.is_set()):
+    if fixture.outcome is FixtureLifecycleOutcome.CANCELLED:
         ledger.settle(run_id, job.job_id, outcome='CANCELLED', tokens=0, steps=1, cleanup_verified=True)
         return SnapshotJobResult(SnapshotJobOutcome.CANCELLED)
 

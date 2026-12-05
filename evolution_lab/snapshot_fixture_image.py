@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
-import platform
-import subprocess
-from tempfile import TemporaryDirectory
 
 from .evaluation import Split
+from .fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from .sandbox import FixtureRequest, PinnedSandboxImage
 from .snapshot import identify
 from .snapshot_archive import write_snapshot_archive
 from .snapshot_job import SnapshotJob
 
 
-_SOURCES = Path(__file__).resolve().parents[1] / 'sandbox' / 'snapshot-fixture'
 _FILE = ('agent/fixture.txt', b'Fixed Evolution Lab fixture.\n')
-_BINARY = 'evolution-lab-fixture'
-_BUILD_ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'SOURCE_DATE_EPOCH': '0'}
 CANDIDATE_SHA256 = identify((_FILE,)).sha256
 
 
@@ -39,35 +33,8 @@ def _array(name: str, data: bytes) -> str:
 
 
 def prepare_image_context(context: Path) -> dict:
-    """Compile reviewed source into a fresh Docker context, without contacting Docker."""
-    if platform.system() != 'Linux' or platform.machine() != 'x86_64':
-        raise ValueError('snapshot fixture context requires a Linux amd64 compiler')
-    if context.exists() or context.is_symlink():
-        raise ValueError('snapshot fixture context requires a fresh directory')
-    source = (_SOURCES / 'worker.c').read_bytes()
-    recipe = (_SOURCES / 'Dockerfile').read_bytes()
     request = reference_job().request.stdin
     archive = write_snapshot_archive((_FILE,))
-    with TemporaryDirectory() as directory:
-        work = Path(directory)
-        (work / 'worker.c').write_bytes(source)
-        header = _array('fixture_request', request) + _array('fixture_export', archive)
-        (work / 'fixture_bytes.h').write_text(header, encoding='ascii')
-        try:
-            compiler = subprocess.run(('/usr/bin/cc', '-std=c11', '-O2', '-static', '-fno-ident', '-Wall',
-                                       '-Wextra', '-Werror', '-Wl,--build-id=none', '-o', _BINARY, 'worker.c'),
-                                      cwd=work, env=_BUILD_ENV, stdin=subprocess.DEVNULL, capture_output=True,
-                                      check=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            raise ValueError('snapshot fixture requires working static C compilation') from None
-        if compiler.stderr:
-            raise ValueError('snapshot fixture compiler reported diagnostics')
-        executable = (work / _BINARY).read_bytes()
-    context.mkdir()
-    (context / 'Dockerfile').write_bytes(recipe)
-    (context / _BINARY).write_bytes(executable)
-    (context / _BINARY).chmod(0o555)
-    return {'schema_version': 1, 'candidate_sha256': CANDIDATE_SHA256,
-            'source_sha256': hashlib.sha256(source).hexdigest(),
-            'dockerfile_sha256': hashlib.sha256(recipe).hexdigest(),
-            'worker_sha256': hashlib.sha256(executable).hexdigest()}
+    header = _array('fixture_request', request) + _array('fixture_export', archive)
+    build = build_static_fixture_context(context, FIXTURE_SOURCES / 'snapshot-fixture' / 'worker.c', header=header)
+    return dict(build, candidate_sha256=CANDIDATE_SHA256)

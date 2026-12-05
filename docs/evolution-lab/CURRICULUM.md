@@ -26,6 +26,14 @@ Supply `--training-suite PATH --training-suite-sha256 DIGEST --factory-db PATH` 
 
 Usage accepts released training results linked to run, case and graph. The report counts observed invocations and case outcomes. It carries no claim about the capability's causal effect. `ExperimentMemory` preserves cited training findings, inherited capability references, and reviewed hypothesis decisions with their own provenance. `comparable_arms()` checks equal pinned run conditions across Vanilla-compatible, Experience-only, Curriculum-only and Full research designs while allowing the candidate under comparison to differ. `ComparisonArchive` persists matched studies and paired training reports with optional measured GPU normalization. Persistence for experiment memory and causal evaluation require further integration and validation.
 
+## Isolated capability pilot
+
+The pilot accepts a versioned declarative program. It can apply only the built-in ASCII text operations to bounded case inputs. The fixture worker receives the operation sequence and inputs. It has no test expectations, interpreter, shell, file tools or network access. The supervisor independently checks every output after confirmed container cleanup. The report records versioned program, test, fixture and image digests plus aggregate verdicts. Promotion still requires human review.
+
+`python -m evolution_lab prepare-capability-image --context PATH` builds a static scratch context. Build and approve its image using the [fixture sandbox workflow](SANDBOX.md). `python -m evolution_lab capability-fixture-spec --pilot trim-tool --image-id IMAGE_ID` prints the expected manifest pins and step reservation. `normalize-skill` is the second built-in pilot. Once the trusted ledger has the matching manifest and an independent preflight and the operator has started the run, use `execute-capability-fixture` with the same `--pilot` and the snapshot fixture's Docker, run and confirmation options.
+
+On Linux/amd64 in the development cloud, Docker 29.9.2 with cgroup v2 ran the fixed snapshot smoke test and both capability pilots. The tool and skill passed four independent cases each. The supervisor verified removal and released each reservation. This is reference-fixture evidence for the cloud environment. Native generated capabilities and target-host acceptance have separate gates.
+
 ## Local checks
 
 ```bash
