@@ -18,6 +18,7 @@ import re
 import tarfile
 from collections.abc import Iterator
 from dataclasses import dataclass
+from io import BytesIO
 
 from .snapshot import SnapshotError, SnapshotIdentity, identify
 
@@ -36,6 +37,23 @@ _MAX_ARCHIVE_BYTES = 16_777_216 + 1_000 * (2 * _BLOCK_SIZE - 1) + _END_SIZE + ta
 class SnapshotArchive:
     identity: SnapshotIdentity
     files: tuple[tuple[str, bytes], ...]
+
+
+def write_snapshot_archive(files: tuple[tuple[str, bytes], ...]) -> bytes:
+    """Encode a canonical USTAR from bounded, already captured file bytes."""
+    if type(files) is not tuple:
+        raise SnapshotError('expected immutable snapshot files')
+    identify(files)
+    contents = BytesIO()
+    with tarfile.open(fileobj=contents, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+        for path, body in sorted(files):
+            member = tarfile.TarInfo(path)
+            member.size = len(body)
+            try:
+                archive.addfile(member, BytesIO(body))
+            except ValueError:
+                raise SnapshotError('snapshot path exceeds the USTAR header limits') from None
+    return contents.getvalue()
 
 
 def _read_header(header: bytes) -> tarfile.TarInfo:

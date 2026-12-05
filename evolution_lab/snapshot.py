@@ -24,9 +24,9 @@ _RESERVED = frozenset({'CON','PRN','AUX','NUL','CLOCK$',
 _BLOCKED = frozenset({'__pycache__','venv','node_modules','secrets','credentials','id_rsa','id_ed25519'})
 
 
-def _portable_agent_path(path: str) -> str:
+def _portable_agent_path(path: str, *, file: bool = True) -> str:
     # Deliberately narrow portable v1 grammar. No normalization of untrusted input.
-    if not isinstance(path,str) or len(path)>512 or not path.startswith('agent/'):
+    if not isinstance(path,str) or len(path)>512 or not (path.startswith('agent/') or (not file and path == 'agent')):
         raise SnapshotError('expected an explicit agent/ relative path')
     parts=path.split('/')
     for component in parts:
@@ -35,7 +35,7 @@ def _portable_agent_path(path: str) -> str:
             or component.casefold() in _BLOCKED):
             raise SnapshotError('nonportable or protected path component')
     name=parts[-1]
-    if '.' not in name or '.'+name.rsplit('.',1)[-1].lower() not in _SUFFIXES:
+    if file and ('.' not in name or '.'+name.rsplit('.',1)[-1].lower() not in _SUFFIXES):
         raise SnapshotError('unsupported file type for v1 snapshot')
     return path
 

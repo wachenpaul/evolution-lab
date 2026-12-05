@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-from io import BytesIO
 from pathlib import Path
 import platform
 import subprocess
-import tarfile
 from tempfile import TemporaryDirectory
 
 from .evaluation import Split
 from .sandbox import FixtureRequest, PinnedSandboxImage
 from .snapshot import identify
+from .snapshot_archive import write_snapshot_archive
 from .snapshot_job import SnapshotJob
 
 
@@ -34,15 +33,6 @@ def fixture_spec(image: PinnedSandboxImage) -> dict:
             'job_wall_seconds': job.wall_seconds}
 
 
-def _export() -> bytes:
-    contents = BytesIO()
-    with tarfile.open(fileobj=contents, mode='w', format=tarfile.USTAR_FORMAT) as archive:
-        member = tarfile.TarInfo(_FILE[0])
-        member.size = len(_FILE[1])
-        archive.addfile(member, BytesIO(_FILE[1]))
-    return contents.getvalue()
-
-
 def _array(name: str, data: bytes) -> str:
     rows = (','.join(str(value) for value in data[index:index + 24]) for index in range(0, len(data), 24))
     return f'static const unsigned char {name}[] = {{\n' + ',\n'.join(rows) + '\n};\n'
@@ -57,7 +47,7 @@ def prepare_image_context(context: Path) -> dict:
     source = (_SOURCES / 'worker.c').read_bytes()
     recipe = (_SOURCES / 'Dockerfile').read_bytes()
     request = reference_job().request.stdin
-    archive = _export()
+    archive = write_snapshot_archive((_FILE,))
     with TemporaryDirectory() as directory:
         work = Path(directory)
         (work / 'worker.c').write_bytes(source)
