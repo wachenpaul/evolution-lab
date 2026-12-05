@@ -1,0 +1,442 @@
+{
+  "schema_version": 2,
+  "model_family": "Qwen4-35B-A3B",
+  "note": "Reviewed pins for the Windows RTX 5090 engine benchmark (December 2026). Sizes and SHA-256 come from the Hugging Face API at the pinned commit and from the downloaded release assets.",
+  "files": {
+    "iq2m-main": {
+      "source": "hf",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+      "sha256": "01099c649b59bf60a5560403b198c0b95267fa631393d108e8ad2580b130be38",
+      "size": 15092736096
+    },
+    "q4xl-main": {
+      "source": "hf",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "path": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+      "sha256": "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8",
+      "size": 24719106144
+    },
+    "engram-iq4nl": {
+      "source": "hf",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "path": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf",
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+      "size": 11520258240
+    },
+    "llama-cpp-b12977-win-cuda13.5": {
+      "source": "url",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-13.5-x64.zip",
+      "sha256": "9498ee96fc0f1864422d0d9cc82edb0d5e604e3dc1b4dc80560d356a5d623a6e",
+      "size": 234761095
+    },
+    "llama-cpp-cudart-13.5": {
+      "source": "url",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/cudart-llama-bin-win-cuda-13.5-x64.zip",
+      "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
+      "size": 426314199
+    },
+    "strata-control-0.1.75.0-win": {
+      "source": "url",
+      "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.28/strata-control-0.1.75.0-windows-x86_64.zip",
+      "sha256": "5cb7fcb867f56db78270b020a4fb3d8930136a409e28a42063ba752b0f38fa52",
+      "size": 63507393
+    },
+    "strata-engine-0.1.74-win-cuda13": {
+      "source": "url",
+      "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.26/strata-q4-lite-0.1.74-windows-x86_64-cuda-cuda13.tar.gz",
+      "sha256": "11ed1b77d2142d684bb708d76c8168f39290473fb99845c8091d799025c708dd",
+      "size": 590268886
+    }
+  },
+  "engines": {
+    "llama.cpp": {
+      "version": "b12977",
+      "license": "MIT",
+      "source": "https://github.com/ggml-org/llama.cpp",
+      "install": {
+        "kind": "archive",
+        "files": [
+          "llama-cpp-b12977-win-cuda13.5",
+          "llama-cpp-cudart-13.5"
+        ],
+        "binary": "llama-server.exe",
+        "requires": [
+          "MSVCP140.dll",
+          "VCRUNTIME140.dll",
+          "VCRUNTIME140_1.dll"
+        ]
+      }
+    },
+    "strata": {
+      "version": "control-0.1.75.0+engine-0.1.74",
+      "license": "MIT",
+      "source": "https://github.com/Niko1221/Strata",
+      "env": {
+        "LOCALAPPDATA": "{data}/local",
+        "APPDATA": "{data}/roaming"
+      },
+      "install": {
+        "kind": "archive",
+        "files": [
+          "strata-control-0.1.75.0-win"
+        ],
+        "binary": "bin/strata.cmd",
+        "links": {
+          "packages/strata-q4-lite-0.1.74-windows-x86_64-cuda-cuda13.tar.gz": "strata-engine-0.1.74-win-cuda13"
+        },
+        "setup": [
+          [
+            "bin/strata.cmd",
+            "components",
+            "install-file",
+            "{engine}/packages/strata-q4-lite-0.1.74-windows-x86_64-cuda-cuda13.tar.gz"
+          ]
+        ]
+      }
+    },
+    "unsloth": {
+      "version": "owner-installed",
+      "license": "Apache-2.0",
+      "source": "https://github.com/unslothai/unsloth",
+      "install": {
+        "kind": "external",
+        "binary": "unsloth",
+        "candidates": [
+          "{home}/.unsloth/studio/unsloth_studio/Scripts/unsloth.exe",
+          "{home}/.unsloth/studio/bin/unsloth.exe"
+        ],
+        "running_port": 8888,
+        "running_marker": ".unsloth"
+      }
+    }
+  },
+  "profiles": [
+    {
+      "id": "llamacpp-iq2m-unsloth",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "iq2m-main",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "-ot",
+        "per_layer_token_embd=CPU"
+      ],
+      "description": "Unsloth-recommended placement: weights in VRAM, n-gram table read on demand from the mapped file in system RAM."
+    },
+    {
+      "id": "llamacpp-iq2m-unsloth-mtp2",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "iq2m-main",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "-ot",
+        "per_layer_token_embd=CPU",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2"
+      ],
+      "description": "As llamacpp-iq2m-unsloth, plus MTP speculative decoding with draft depth 2."
+    },
+    {
+      "id": "llamacpp-iq2m-all-vram-mtp2",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "iq2m-main",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "-ngl",
+        "all",
+        "--lazy-mode",
+        "off",
+        "--fit",
+        "off",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2"
+      ],
+      "description": "Everything in VRAM, including the 11.5 GB n-gram table (26.6 GB of weights), with MTP depth 2."
+    },
+    {
+      "id": "llamacpp-q4xl-unsloth",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "-ot",
+        "per_layer_token_embd=CPU"
+      ],
+      "description": "Q4 quality reference as published by Unsloth for the RTX 5090: experts in VRAM, n-gram table in system RAM."
+    },
+    {
+      "id": "llamacpp-q4xl-unsloth-mtp2",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "-ot",
+        "per_layer_token_embd=CPU",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2"
+      ],
+      "description": "As llamacpp-q4xl-unsloth, plus MTP speculative decoding with draft depth 2."
+    },
+    {
+      "id": "llamacpp-q4xl-ncpumoe16-mtp2",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--lazy-mode",
+        "off",
+        "--n-cpu-moe",
+        "16",
+        "--fit",
+        "off",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2"
+      ],
+      "description": "Trade: n-gram table in VRAM, experts of the first 16 layers in system RAM, computed by the CPU."
+    },
+    {
+      "id": "llamacpp-q4xl-moecache-mtp2",
+      "engine": "llama.cpp",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "llama-server.exe",
+        "-m",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "-t",
+        "{threads}",
+        "-np",
+        "8",
+        "-c",
+        "196608",
+        "--no-webui",
+        "--lazy-mode",
+        "off",
+        "--cpu-moe",
+        "--moe-cache-mib",
+        "14000",
+        "--fit",
+        "off",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "2"
+      ],
+      "description": "Trade: n-gram table in VRAM, all experts in system RAM with a 14 GB GPU expert cache for the hot ones."
+    },
+    {
+      "id": "strata-q4xl",
+      "engine": "strata",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "ready_timeout_s": 3600,
+      "args": [
+        "bin/strata.cmd",
+        "launch",
+        "--model-path",
+        "{models}/UD-Q4_K_XL",
+        "--yes",
+        "--no-tui",
+        "--access",
+        "local",
+        "--port",
+        "{port}"
+      ],
+      "stop_args": [
+        "bin/strata.cmd",
+        "launch",
+        "--stop"
+      ],
+      "description": "Strata with its own tuning: hot experts in VRAM, cold experts and the n-gram table in system RAM."
+    },
+    {
+      "id": "unsloth-iq2m",
+      "engine": "unsloth",
+      "served_model": "auto",
+      "layout": {
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf": "iq2m-main",
+        "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "unsloth",
+        "run",
+        "--model",
+        "{models}/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "--api-only",
+        "--disable-tools",
+        "--api-key-name",
+        "evolution-lab-bench"
+      ],
+      "api_key_pattern": "API Key:\\s+(sk-unsloth-[A-Za-z0-9_-]+)",
+      "description": "The installed Unsloth Studio reference with its automatic settings; server-side tools off."
+    },
+    {
+      "id": "unsloth-q4xl",
+      "engine": "unsloth",
+      "served_model": "auto",
+      "layout": {
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "q4xl-main",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "engram-iq4nl"
+      },
+      "args": [
+        "unsloth",
+        "run",
+        "--model",
+        "{models}/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+        "--api-only",
+        "--disable-tools",
+        "--api-key-name",
+        "evolution-lab-bench"
+      ],
+      "api_key_pattern": "API Key:\\s+(sk-unsloth-[A-Za-z0-9_-]+)",
+      "description": "The installed Unsloth Studio reference on the Q4 quantization; server-side tools off."
+    }
+  ]
+}

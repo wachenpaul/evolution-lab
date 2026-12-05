@@ -1,11 +1,15 @@
 """The pinned benchmark catalog: files, engines and served profiles.
 
 The catalog is reviewed data in Git. Every download is pinned by URL or
-Hugging Face commit, size and SHA-256. Every engine is pinned to one release.
+Hugging Face commit, size and SHA-256. Every installed engine is pinned to one
+release archive. An ``external`` engine is one the owner installed already (the
+Unsloth reference); it is found, never installed, and its version is recorded.
+
 A profile names one engine, the files it serves and its fixed launch
-arguments. Placeholders in arguments are limited to ``{port}``, ``{models}``
-(the profile's linked model directory), ``{engine}`` (the engine's install
-directory) and ``{threads}`` (physical CPU cores for offloaded experts).
+arguments. The first argument is always the engine's ``binary``. Placeholders
+are limited to ``{port}``, ``{models}`` (the profile's linked model directory),
+``{engine}`` (the engine's install directory), ``{data}`` (a private state
+directory for the engine) and ``{threads}`` (physical CPU cores).
 """
 
 from __future__ import annotations
@@ -18,13 +22,14 @@ import re
 from .store import Artifact, huggingface
 
 
-PLATFORMS = ('windows', 'wsl')
-INSTALL_KINDS = ('archive', 'uv', 'external')
-PLACEHOLDERS = ('port', 'models', 'engine', 'threads')
+INSTALL_KINDS = ('archive', 'external')
+PLACEHOLDERS = ('port', 'models', 'engine', 'data', 'threads')
+ENGINE_ENV_PLACEHOLDERS = ('engine', 'data')
+CANDIDATE_PLACEHOLDERS = ('home', 'localappdata')
 _ID = re.compile(r'[a-z0-9][a-z0-9._-]{0,63}')
 _PLACEHOLDER = re.compile(r'\{([a-z]+)\}')
-_PACKAGE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.+!_-]+')
 _SHA256 = re.compile(r'[0-9a-f]{64}')
+_ENV_NAME = re.compile(r'[A-Z][A-Z0-9_]{0,63}')
 DEFAULT_CATALOG = Path(__file__).with_name('catalog.json')
 
 
@@ -46,25 +51,45 @@ def _relative(value, label):
     return value
 
 
+def _strings(value, label, allowed):
+    if not isinstance(value, list) or not value or any(type(item) is not str or '\0' in item for item in value):
+        raise CatalogError(f'{label} must be a non-empty list of strings')
+    for item in value:
+        for placeholder in _PLACEHOLDER.findall(item):
+            if placeholder not in allowed:
+                raise CatalogError(f'{label} uses unknown placeholder {{{placeholder}}}')
+    return tuple(value)
+
+
+def _environment(value, label):
+    if not isinstance(value, dict) or any(type(key) is not str or type(item) is not str
+                                          or _ENV_NAME.fullmatch(key) is None for key, item in value.items()):
+        raise CatalogError(f'{label} has invalid environment settings')
+    _strings(list(value.values()) or [''], label, ENGINE_ENV_PLACEHOLDERS)
+    return dict(value)
+
+
 @dataclass(frozen=True, slots=True)
 class Install:
     kind: str
+    binary: str
     files: tuple[str, ...] = ()
-    binary: str | None = None
-    python: str | None = None
-    packages: tuple[str, ...] = ()
-    index_urls: tuple[str, ...] = ()
-    note: str | None = None
+    links: dict[str, str] = field(default_factory=dict)
+    setup: tuple[tuple[str, ...], ...] = ()
+    candidates: tuple[str, ...] = ()
+    running_port: int | None = None
+    running_marker: str | None = None
+    requires: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Engine:
     name: str
-    platform: str
     version: str
     license: str
-    install: Install
     source: str
+    install: Install
+    env: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +99,10 @@ class Profile:
     served_model: str
     layout: dict[str, str]
     args: tuple[str, ...]
+    stop_args: tuple[str, ...] = ()
+    api_key_pattern: str | None = None
     ready_timeout_s: int = 1800
     remote_code: dict[str, str] = field(default_factory=dict)
-    env: dict[str, str] = field(default_factory=dict)
     port: int = 18080
     description: str = ''
 
@@ -99,7 +125,9 @@ class Catalog:
         names = set()
         for profile in profiles:
             names.update(profile.layout.values())
-            names.update(self.engines[profile.engine].install.files)
+            install = self.engines[profile.engine].install
+            names.update(install.files)
+            names.update(install.links.values())
         return {name: self.files[name] for name in sorted(names)}
 
 
@@ -114,25 +142,45 @@ def _artifact(name, data):
     raise CatalogError(f'file {name} needs source "hf" or "url"')
 
 
-def _install(name, data):
+def _install(name, data, files):
     if not isinstance(data, dict) or data.get('kind') not in INSTALL_KINDS:
         raise CatalogError(f'engine {name} has an invalid install kind')
-    kind = data['kind']
-    install = Install(kind, tuple(data.get('files', ())), data.get('binary'), data.get('python'),
-                      tuple(data.get('packages', ())), tuple(data.get('index_urls', ())), data.get('note'))
-    if kind == 'archive' and (not install.files or install.binary is None):
-        raise CatalogError(f'engine {name} archive install needs files and a binary')
-    if kind == 'uv':
-        if re.fullmatch(r'3\.(1[0-4])', install.python or '') is None or not install.packages:
-            raise CatalogError(f'engine {name} uv install needs a Python 3.10–3.14 version and packages')
-        for package in install.packages:
-            if type(package) is not str or _PACKAGE.fullmatch(package) is None:
-                raise CatalogError(f'engine {name} package {package!r} must be pinned with ==')
-        for url in install.index_urls:
-            if type(url) is not str or not url.startswith('https://'):
-                raise CatalogError(f'engine {name} index URLs must use HTTPS')
-    if install.binary is not None:
-        _relative(install.binary, f'{name} binary')
+    kind, binary = data['kind'], data.get('binary')
+    if type(binary) is not str or not binary:
+        raise CatalogError(f'engine {name} needs a binary')
+    links = data.get('links', {})
+    if not isinstance(links, dict):
+        raise CatalogError(f'engine {name} links must map paths to file IDs')
+    for path, file_id in links.items():
+        _relative(path, f'{name} link')
+        if file_id not in files:
+            raise CatalogError(f'engine {name} links unknown file {file_id!r}')
+    install = Install(kind, binary, tuple(data.get('files', ())), dict(links),
+                      tuple(_strings(step, f'{name} setup step', ('engine',)) for step in data.get('setup', ())),
+                      tuple(data.get('candidates', ())), data.get('running_port'), data.get('running_marker'),
+                      tuple(data.get('requires', ())))
+    if any(type(dll) is not str or re.fullmatch(r'[A-Za-z0-9_.-]{1,64}\.dll', dll) is None for dll in install.requires):
+        raise CatalogError(f'engine {name} requires names system DLLs only')
+    for file_id in install.files:
+        if file_id not in files:
+            raise CatalogError(f'engine {name} installs unknown file {file_id!r}')
+    if kind == 'archive':
+        _relative(binary, f'{name} binary')
+        if not install.files or install.candidates or install.running_port is not None:
+            raise CatalogError(f'engine {name} archive install needs files and no external settings')
+        for step in install.setup:
+            if step[0] != binary:
+                raise CatalogError(f'engine {name} setup steps must run the engine binary')
+    else:
+        if (re.fullmatch(r'[A-Za-z0-9._-]{1,64}', binary) is None or install.files or install.links
+                or install.setup):
+            raise CatalogError(f'engine {name} external install names a program and installs nothing')
+        _strings(list(install.candidates) or [binary], f'{name} candidates', CANDIDATE_PLACEHOLDERS)
+        port, marker = install.running_port, install.running_marker
+        if (port is None) != (marker is None) or (port is not None and (
+                type(port) is not int or not 1024 <= port <= 65535 or type(marker) is not str
+                or re.fullmatch(r'[A-Za-z0-9._-]{3,64}', marker) is None)):
+            raise CatalogError(f'engine {name} running instance needs a port and a path marker')
     return install
 
 
@@ -140,8 +188,8 @@ def _profile(data, files, engines):
     if not isinstance(data, dict):
         raise CatalogError('profiles must be objects')
     profile_id = _id(data.get('id'), 'profile ID')
-    engine = data.get('engine')
-    if engine not in engines:
+    engine = engines.get(data.get('engine'))
+    if engine is None:
         raise CatalogError(f'profile {profile_id} uses an unknown engine')
     layout = data.get('layout', {})
     if not isinstance(layout, dict):
@@ -150,30 +198,31 @@ def _profile(data, files, engines):
         _relative(path, f'{profile_id} layout path')
         if name not in files:
             raise CatalogError(f'profile {profile_id} links unknown file {name!r}')
-    args = data.get('args')
-    if not isinstance(args, list) or not args or any(type(arg) is not str or '\0' in arg for arg in args):
-        raise CatalogError(f'profile {profile_id} needs a list of string arguments')
-    for arg in args:
-        for placeholder in _PLACEHOLDER.findall(arg):
-            if placeholder not in PLACEHOLDERS:
-                raise CatalogError(f'profile {profile_id} uses unknown placeholder {{{placeholder}}}')
+    args = _strings(data.get('args'), f'profile {profile_id} arguments', PLACEHOLDERS)
+    stop = _strings(data['stop_args'], f'profile {profile_id} stop arguments', PLACEHOLDERS) \
+        if 'stop_args' in data else ()
+    if args[0] != engine.install.binary or (stop and stop[0] != engine.install.binary):
+        raise CatalogError(f'profile {profile_id} must start with the engine binary {engine.install.binary!r}')
+    pattern = data.get('api_key_pattern')
+    if pattern is not None:
+        try:
+            compiled = re.compile(pattern)
+        except (re.error, TypeError):
+            raise CatalogError(f'profile {profile_id} has an invalid API key pattern') from None
+        if compiled.groups != 1:
+            raise CatalogError(f'profile {profile_id} API key pattern needs exactly one group')
     remote = data.get('remote_code', {})
     if not isinstance(remote, dict) or any(_SHA256.fullmatch(value or '') is None for value in remote.values()):
         raise CatalogError(f'profile {profile_id} must pin remote code by SHA-256')
     for path in remote:
         _relative(path, f'{profile_id} remote code path')
-    env = data.get('env', {})
-    if not isinstance(env, dict) or any(type(key) is not str or type(value) is not str
-                                        or re.fullmatch(r'[A-Z][A-Z0-9_]{0,63}', key) is None
-                                        for key, value in env.items()):
-        raise CatalogError(f'profile {profile_id} has invalid environment settings')
     served = data.get('served_model')
-    if type(served) is not str or 'qwen4' not in served.lower() or len(served) > 128:
-        raise CatalogError(f'profile {profile_id} must serve an explicitly named Qwen4 model')
+    if type(served) is not str or len(served) > 128 or (served != 'auto' and 'qwen4' not in served.lower()):
+        raise CatalogError(f'profile {profile_id} must serve an explicitly named Qwen4 model or "auto"')
     timeout, port = data.get('ready_timeout_s', 1800), data.get('port', 18080)
     if type(timeout) is not int or not 30 <= timeout <= 7200 or type(port) is not int or not 1024 <= port <= 65535:
         raise CatalogError(f'profile {profile_id} has an invalid timeout or port')
-    return Profile(profile_id, engine, served, dict(layout), tuple(args), timeout, dict(remote), dict(env), port,
+    return Profile(profile_id, engine.name, served, dict(layout), args, stop, pattern, timeout, dict(remote), port,
                    str(data.get('description', '')))
 
 
@@ -182,22 +231,20 @@ def load_catalog(path: str | Path = DEFAULT_CATALOG) -> Catalog:
         data = json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
         raise CatalogError(f'catalog cannot be read: {error}') from None
-    if not isinstance(data, dict) or data.get('schema_version') != 1:
+    if not isinstance(data, dict) or data.get('schema_version') != 2:
         raise CatalogError('unsupported catalog schema')
     files = {_id(name, 'file ID'): _artifact(name, entry) for name, entry in data.get('files', {}).items()}
     engines = {}
     for name, entry in data.get('engines', {}).items():
         _id(name, 'engine ID')
-        if not isinstance(entry, dict) or entry.get('platform') not in PLATFORMS:
-            raise CatalogError(f'engine {name} needs platform "windows" or "wsl"')
-        install = _install(name, entry.get('install'))
-        for file_id in install.files:
-            if file_id not in files:
-                raise CatalogError(f'engine {name} installs unknown file {file_id!r}')
+        if not isinstance(entry, dict):
+            raise CatalogError(f'engine {name} must be an object')
+        install = _install(name, entry.get('install'), files)
         for label in ('version', 'license', 'source'):
             if type(entry.get(label)) is not str or not entry[label]:
                 raise CatalogError(f'engine {name} needs a {label}')
-        engines[name] = Engine(name, entry['platform'], entry['version'], entry['license'], install, entry['source'])
+        engines[name] = Engine(name, entry['version'], entry['license'], entry['source'], install,
+                               _environment(entry.get('env', {}), f'engine {name}'))
     profiles = tuple(_profile(entry, files, engines) for entry in data.get('profiles', ()))
     if len({profile.id for profile in profiles}) != len(profiles):
         raise CatalogError('profile IDs must be unique')
@@ -207,9 +254,13 @@ def load_catalog(path: str | Path = DEFAULT_CATALOG) -> Catalog:
     return Catalog(files, engines, profiles, family)
 
 
-def render_args(profile: Profile, values: dict[str, str]) -> list[str]:
+def render(arguments, values: dict[str, str]) -> list[str]:
     """Fill the fixed placeholders; anything else in the arguments stays literal."""
-    missing = {name for arg in profile.args for name in _PLACEHOLDER.findall(arg)} - values.keys()
+    missing = {name for arg in arguments for name in _PLACEHOLDER.findall(arg)} - values.keys()
     if missing:
         raise CatalogError(f'missing launch values: {", ".join(sorted(missing))}')
-    return [_PLACEHOLDER.sub(lambda match: values[match.group(1)], arg) for arg in profile.args]
+    return [_PLACEHOLDER.sub(lambda match: values[match.group(1)], arg) for arg in arguments]
+
+
+def render_args(profile: Profile, values: dict[str, str]) -> list[str]:
+    return render(profile.args, values)

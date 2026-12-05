@@ -1,13 +1,17 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import socket
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from evolution_lab.engine_bench.bench import BenchError, Benchmark, main, order_profiles, verify_remote_code
+from evolution_lab.engine_bench.bench import (BenchError, Benchmark, main, order_profiles, stop_running_instance,
+                                              verify_remote_code)
 from evolution_lab.engine_bench.catalog import load_catalog
 from evolution_lab.engine_bench.runner import Workloads
 from evolution_lab.publishers import GpuReading
@@ -17,6 +21,7 @@ FAKE = str(Path(__file__).with_name('fake_engine.py'))
 REVISION = '85a51187d937d87d799be9a10fa30732ee31432c'
 WEIGHTS = b'synthetic weights'
 CODE = b'print("reviewed")\n'
+PYTHON = Path(sys.executable).name
 
 
 def free_port():
@@ -26,7 +31,7 @@ def free_port():
 
 
 class FakeGpu:
-    executable = 'nvidia-smi'
+    executable = None
     available = True
 
     def __init__(self, used=1000.0):
@@ -41,36 +46,45 @@ def hf(path, body):
             'sha256': hashlib.sha256(body).hexdigest(), 'size': len(body)}
 
 
-def profile(profile_id, port, *extra, layout=None, remote_code=None):
-    return {'id': profile_id, 'engine': 'fake', 'served_model': 'qwen4-35b-a3b-fake', 'port': port,
+def profile(profile_id, port, *extra, engine='fake', layout=None, remote_code=None, **settings):
+    return {'id': profile_id, 'engine': engine, 'served_model': 'qwen4-35b-a3b-fake', 'port': port,
             'layout': layout or {'model/weights.gguf': 'weights'}, 'remote_code': remote_code or {},
-            'ready_timeout_s': 30,
-            'args': [sys.executable, FAKE, '--port', '{port}', '--model', 'qwen4-35b-a3b-fake', *extra]}
+            'ready_timeout_s': 30, 'args': [PYTHON, FAKE, '--port', '{port}', '--model', 'qwen4-35b-a3b-fake', *extra],
+            **settings}
+
+
+def engine(binary=PYTHON, **install):
+    return {'version': '1', 'license': 'Apache-2.0', 'source': 'https://github.com/example/fake',
+            'install': {'kind': 'external', 'binary': binary, **install}}
 
 
 @unittest.skipIf(os.name == 'nt', 'POSIX process-group test')
 class BenchmarkTests(unittest.TestCase):
+    def key_file(self, key):
+        path = self.root / 'key.txt'
+        path.write_text(key)
+        return path
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def catalog(self, profiles):
-        data = {'schema_version': 1, 'model_family': 'Qwen4-35B-A3B',
+    def catalog(self, profiles, engines=None):
+        data = {'schema_version': 2, 'model_family': 'Qwen4-35B-A3B',
                 'files': {'weights': hf('a/weights.gguf', WEIGHTS), 'code': hf('a/code.py', CODE),
                           'other': hf('b/other.gguf', b'other weights')},
-                'engines': {'fake': {'platform': 'windows', 'version': '1', 'license': 'Apache-2.0',
-                                     'source': 'https://github.com/example/fake', 'install': {'kind': 'external'}}},
-                'profiles': profiles}
+                'engines': engines or {'fake': engine()}, 'profiles': profiles}
         path = self.root / 'catalog.json'
         path.write_text(json.dumps(data))
         return load_catalog(path)
 
-    def bench(self, catalog, gpu=None):
+    def bench(self, catalog, gpu=None, **options):
         bench = Benchmark(catalog, self.root / 'bench', self.root / 'results' / 'run', profiles=list(catalog.profiles),
                           workloads=Workloads(concurrency=(1, 2), repeats=1, max_tokens=256, decode_rows=10,
                                               decode_max_tokens=1024, prefill_blocks=20, timeout_seconds=30),
-                          wsl_distro=None, gpu=gpu or FakeGpu(), log=lambda *_: None)
+                          gpu=gpu or FakeGpu(), log=lambda *_: None, environ={'USERPROFILE': str(self.root)},
+                          listener=lambda port: None, pause=lambda seconds: None, **options)
 
         def opener(request, timeout):
             raise AssertionError('files are already in the store')
@@ -83,30 +97,76 @@ class BenchmarkTests(unittest.TestCase):
         return bench
 
     def test_each_profile_loads_once_runs_all_workloads_and_reports(self):
+        key = 'sk-unsloth-' + 'b2' * 20
+        pid_file = self.root / 'detached.pid'
         catalog = self.catalog([
-            profile('good', free_port(), '--load-seconds', '0.3',
+            profile('reference', free_port(), '--load-seconds', '0.3', '--api-key-file', str(self.key_file(key)),
+                    served_model='auto',
                     layout={'model/weights.gguf': 'weights', 'model/code.py': 'code'},
-                    remote_code={'model/code.py': hashlib.sha256(CODE).hexdigest()}),
+                    remote_code={'model/code.py': hashlib.sha256(CODE).hexdigest()},
+                    api_key_pattern=r'API Key:\s+(sk-unsloth-\S+)'),
+            profile('launcher', free_port(), '--detach', str(pid_file),
+                    stop_args=[PYTHON, FAKE, '--stop', str(pid_file)]),
             profile('broken', free_port(), '--fail'),
         ])
         bench = self.bench(catalog)
-        reports = bench.run()
-        good, broken = reports
-        self.assertNotIn('error', good)
-        self.assertGreaterEqual(good['load_seconds'], 0.3)
-        summary = good['summary']
+        reports = {report['profile']: report for report in bench.run()}
+        reference = reports['reference']
+        self.assertNotIn('error', reference)
+        self.assertGreaterEqual(reference['load_seconds'], 0.3)
+        self.assertEqual(reference['served_model'], 'qwen4-35b-a3b-fake')
+        summary = reference['summary']
         self.assertEqual(summary['valid'], summary['requests'])
         self.assertEqual(summary['requests'], 2 * 24 + 2 + 2)  # two sweep trials, decode, prefill
         self.assertIsNotNone(summary['single_stream_decode_tps'])
         self.assertEqual(sorted(summary['aggregate_tps_by_concurrency']), ['1', '2'])
-        self.assertIn('error', broken)
+        self.assertNotIn('error', reports['launcher'])
+        self.assertEqual(reports['launcher']['summary']['valid'], reports['launcher']['summary']['requests'])
+        self.assertIn('error', reports['broken'])
         results = self.root / 'results' / 'run'
-        self.assertEqual(json.loads((results / 'good.json').read_text())['profile'], 'good')
+        self.assertNotIn(key, (results / 'reference.log').read_text())
+        self.assertNotIn(key, (results / 'reference.json').read_text())
         self.assertTrue((results / 'broken.json').exists())
-        self.assertIn('| good |', (results / 'summary.md').read_text())
-        self.assertEqual((self.root / 'bench' / 'models' / 'good' / 'model' / 'weights.gguf').read_bytes(), WEIGHTS)
+        self.assertIn('| reference |', (results / 'summary.md').read_text())
+        self.assertEqual((self.root / 'bench' / 'models' / 'reference' / 'model' / 'weights.gguf').read_bytes(),
+                         WEIGHTS)
         with self.assertRaises(FileExistsError):
             bench.run()
+
+    def test_missing_reference_and_runtime_libraries_skip_profiles_with_reasons(self):
+        system = self.root / 'System32'
+        system.mkdir()
+        (system / 'present.dll').write_bytes(b'')
+        catalog = self.catalog(
+            [profile('runs', free_port(), engine='fake'),
+             profile('no-reference', free_port(), engine='absent', args=['no-such-engine-here', 'run']),
+             profile('no-runtime', free_port(), engine='needs-dll')],
+            engines={'fake': engine(requires=['present.dll']), 'absent': engine('no-such-engine-here'),
+                     'needs-dll': engine(requires=['MSVCP140.dll'])})
+        bench = self.bench(catalog, system_dir=system)
+        bench.preflight()
+        self.assertEqual([item.id for item in bench.profiles], ['runs'])
+        self.assertIn('not installed', bench.skipped['no-reference'])
+        self.assertIn('MSVCP140.dll', bench.skipped['no-runtime'])
+
+    def test_running_reference_is_stopped_only_when_its_path_matches(self):
+        catalog = self.catalog([profile('one', free_port())],
+                               engines={'fake': engine(running_port=8888, running_marker='.unsloth')})
+        calls = []
+
+        def runner(argv, **options):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, '', '')
+
+        studio = lambda port: (4242, 'C:\\Users\\bene\\.unsloth\\studio\\unsloth_studio\\Scripts\\python.exe')
+        self.assertEqual(stop_running_instance(catalog.engines['fake'], listener=studio, runner=runner,
+                                               log=lambda *_: None), 'fake process 4242 on port 8888')
+        self.assertEqual(calls, [['taskkill', '/PID', '4242', '/T', '/F']])
+        other = lambda port: (77, 'C:\\Program Files\\Other\\server.exe')
+        with self.assertRaisesRegex(BenchError, 'not fake'):
+            stop_running_instance(catalog.engines['fake'], listener=other, runner=runner)
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(stop_running_instance(catalog.engines['fake'], listener=lambda port: None, runner=runner))
 
     def test_changed_remote_code_refuses_to_start(self):
         catalog = self.catalog([profile('pinned', free_port(), layout={'code.py': 'code'},
@@ -115,7 +175,7 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, 'reviewed SHA-256'):
             verify_remote_code(catalog.profiles[0], bench.model_dir(catalog.profiles[0]))
 
-    def test_preflight_refuses_busy_gpu_and_missing_wsl(self):
+    def test_preflight_refuses_busy_gpu_and_missing_driver(self):
         catalog = self.catalog([profile('one', free_port())])
         with self.assertRaisesRegex(BenchError, 'GPU memory are free'):
             self.bench(catalog, FakeGpu(used=20_000.0)).preflight()
@@ -132,16 +192,14 @@ class BenchmarkTests(unittest.TestCase):
             profile('a', 20001), profile('b', 20002, layout={'x.gguf': 'other'}),
             profile('c', 20003, layout={'y.gguf': 'weights', 'z.gguf': 'other'}),
             profile('d', 20004)])
-        self.assertEqual([item.id for item in order_profiles(list(catalog.profiles))], ['a', 'c', 'd', 'b'])
+        self.assertEqual([item.id for item in order_profiles(list(catalog.profiles))], ['a', 'd', 'b', 'c'])
 
     def test_plan_reports_distinct_download_size(self):
         self.catalog([profile('a', 20001), profile('b', 20002, layout={'x.gguf': 'weights'})])
-        path = self.root / 'catalog.json'
-        import contextlib
-        import io
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
-            self.assertEqual(main(['plan', '--catalog', str(path), '--root', str(self.root / 'bench')]), 0)
+            self.assertEqual(main(['plan', '--catalog', str(self.root / 'catalog.json'),
+                                   '--root', str(self.root / 'bench')]), 0)
         plan = json.loads(buffer.getvalue())
         self.assertEqual(plan['distinct_files'], 1)
         self.assertEqual(plan['profiles'], ['a', 'b'])

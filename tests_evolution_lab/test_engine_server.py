@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from evolution_lab.engine_bench.server import EngineServer, ServerError
+from evolution_lab.engine_bench.server import EngineServer, ServerError, pick_model
 
 
 FAKE = str(Path(__file__).with_name('fake_engine.py'))
@@ -30,6 +30,11 @@ def alive(pid):
 
 @unittest.skipIf(os.name == 'nt', 'POSIX process-group test')
 class EngineServerTests(unittest.TestCase):
+    def key_file(self, key):
+        path = self.root / 'key.txt'
+        path.write_text(key)
+        return path
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -78,13 +83,46 @@ class EngineServerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             EngineServer(['x'], port=80, model=MODEL, log_path=self.root / 'x.log')
 
-    def test_wsl_commands_run_in_their_own_session(self):
-        server = EngineServer(['/opt/engine/bin/serve', '--model', 'a b'], port=self.port, model=MODEL,
-                              log_path=self.root / 'x.log', wsl_distro='Ubuntu')
-        command = server._command()
-        self.assertEqual(command[:6], ['wsl.exe', '-d', 'Ubuntu', '--', 'setsid', 'bash'])
-        self.assertIn("exec /opt/engine/bin/serve --model 'a b'", command[-1])
+    def test_detached_launcher_is_stopped_with_its_own_stop_command(self):
+        pid_file = self.root / 'server.pid'
+        server = EngineServer([sys.executable, FAKE, '--port', str(self.port), '--model', MODEL, '--detach', str(pid_file)],
+                              port=self.port, model='auto', log_path=self.root / 'engine.log',
+                              stop_argv=[sys.executable, FAKE, '--stop', str(pid_file)])
+        server.start()
+        server.wait_ready(30)
+        self.assertEqual(server.served_model, MODEL)
+        pid = int(pid_file.read_text())
+        self.assertTrue(alive(pid))
+        server.stop()
+        deadline = time.monotonic() + 5
+        while alive(pid) and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertFalse(alive(pid))
 
+    def test_printed_api_key_is_used_and_redacted_from_the_log(self):
+        key = 'sk-unsloth-' + 'a1' * 20
+        server = EngineServer([sys.executable, FAKE, '--port', str(self.port), '--model', MODEL, '--api-key-file', str(self.key_file(key))],
+                              port=self.port, model=MODEL, log_path=self.root / 'engine.log',
+                              api_key_pattern=r'API Key:\s+(sk-unsloth-[A-Za-z0-9_-]+)')
+        server.start()
+        try:
+            server.wait_ready(30)
+            self.assertEqual(server.api_key, key)
+            self.assertIn(key, (self.root / 'engine.log').read_text())
+        finally:
+            server.stop()
+        log = (self.root / 'engine.log').read_text()
+        self.assertNotIn(key, log)
+        self.assertIn('[redacted]', log)
+
+    def test_auto_model_prefers_loaded_qwen4_entries(self):
+        listing = {'data': [{'id': 'llama-3', 'loaded': True}, {'id': 'Qwen4-35B-A3B-Q8', 'loaded': False},
+                            {'id': 'qwen4-35b-a3b-iq2', 'loaded': True},
+                            {'id': 'qwen4-alias', 'alias_of': 'qwen4-35b-a3b-iq2'}]}
+        self.assertEqual(pick_model(listing, 'auto'), 'qwen4-35b-a3b-iq2')
+        self.assertEqual(pick_model({'data': [{'id': 'qwen4-x'}]}, 'auto'), 'qwen4-x')
+        self.assertIsNone(pick_model({'data': [{'id': 'qwen4-x', 'loaded': False}]}, 'auto'))
+        self.assertIsNone(pick_model(listing, 'qwen4-missing'))
 
 if __name__ == '__main__':
     unittest.main()

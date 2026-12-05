@@ -91,9 +91,9 @@ def _median(values):
 
 
 def run_workloads(url: str, model: str, workloads: Workloads = Workloads(), *, gpu: NvidiaSmi | None = None,
-                  log=print) -> dict:
+                  api_key: str | None = None, log=print) -> dict:
     """Run the full workload set against an already loaded server."""
-    client = probe.Client(url, workloads.timeout_seconds)
+    client = probe.Client(url, workloads.timeout_seconds, api_key)
     report = {'workloads': asdict(workloads), 'trials': {}}
     with GpuMonitor(gpu) as monitor:
         started = time.monotonic()
