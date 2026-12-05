@@ -5,7 +5,7 @@ export type LoopRunSummary = {
   approval_mode: string; stopped: boolean; updated: number; live: boolean;
 };
 export type AgentSummary = {
-  id: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null;
+  id: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null; solved?: number | null;
   archived: boolean; live: boolean; risk_high: boolean | null; tasks_done: number; tasks_passed: number;
 };
 export type LoopRun = {
@@ -37,7 +37,7 @@ export type RiskReport = {
   high: boolean; approval_mode: string; decision?: unknown; operator_decision?: unknown;
 };
 export type AgentDetail = {
-  id: string; run: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null;
+  id: string; run: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null; solved?: number | null;
   archived: boolean; children: string[]; improve: { exit_code: number; rounds: number; limit: number; prompt_tokens?: number; completion_tokens?: number } | null;
   risk: RiskReport | null; skipped: unknown[]; problem_statement: string | null; diagnosis: Diagnosis | string | null;
   diff: string | null; sessions: SessionSummary[]; tools: ToolInfo[]; files: FileInfo[];

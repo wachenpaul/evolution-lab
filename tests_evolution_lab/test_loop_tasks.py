@@ -57,5 +57,16 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(splits, {Split.TRAIN, Split.VALIDATION}, domain)
 
 
+
+class ScoreTests(unittest.TestCase):
+    def test_solved_beats_any_unsolved_and_progress_counts(self):
+        from evolution_lab.dgm_loop import task_points
+        self.assertEqual(task_points({'passed': True, 'cases_passed': 10, 'cases_total': 10}), 1.0)
+        self.assertAlmostEqual(task_points({'passed': False, 'cases_passed': 9, 'cases_total': 10}), .45)
+        self.assertGreater(task_points({'passed': False, 'cases_passed': 9, 'cases_total': 10}),
+                           task_points({'passed': False, 'cases_passed': 2, 'cases_total': 10}))
+        self.assertEqual(task_points({'passed': False, 'cases_passed': 0, 'cases_total': None}), 0.0)
+
+
 if __name__ == '__main__':
     unittest.main()

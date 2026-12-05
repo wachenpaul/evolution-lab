@@ -105,6 +105,16 @@ def _write_tree(target: Path, snapshot: SnapshotArchive, prefix: str) -> None:
         os.symlink(link, destination)
 
 
+def case_share(result: dict) -> float:
+    return result['cases_passed'] / result['cases_total'] if result.get('cases_total') else 0.0
+
+
+def task_points(result: dict) -> float:
+    """Owner decision: a solved task (every hidden case passed) is worth 1 point, an unsolved one half its
+    share of passed cases, so a solved task always beats any unsolved one and partial progress counts."""
+    return 1.0 if result['passed'] else .5 * case_share(result)
+
+
 def initial_snapshot() -> SnapshotArchive:
     files, executable = [], set()
     for path in sorted((INITIAL / 'agent').rglob('*')):
@@ -285,21 +295,15 @@ class Loop:
         if self.stopped() or len(info['results']) < len(self.tasks):
             return None
         results = [info['results'][task.id] for task in self.tasks]
-        score = sum(item['passed'] for item in results) / len(results)
-        share = sum(item['cases_passed'] / item['cases_total'] if item.get('cases_total') else 0
-                    for item in results) / len(results)
+        shares = [case_share(item) for item in results]
+        score = sum(task_points(item) for item in results) / len(results)
         with self._lock:
-            info['score'], info['share'] = score, share
+            info['score'] = score
+            info['solved'] = sum(item['passed'] for item in results) / len(results)
+            info['share'] = sum(shares) / len(shares)
             parent = info['parent']
-            noise = self.config.noise
-            # keep_better (owner decisions): beat the parent's pass rate beyond the noise allowance; with
-            # pass rates equal within the noise, the mean share of passed hidden cases breaks the tie.
-            if parent is None:
-                keep = True
-            else:
-                before = self.state['nodes'][parent]
-                keep = score > before['score'] + noise or (
-                    abs(score - before['score']) <= noise and share > before.get('share', 0) + noise)
+            # keep_better (owner decision): beat the parent's score beyond the noise allowance.
+            keep = parent is None or score > self.state['nodes'][parent]['score'] + self.config.noise
             info['status'] = 'archived' if keep else 'discarded'
             if keep:
                 self.state['archive'].append(node)

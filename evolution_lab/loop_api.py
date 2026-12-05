@@ -175,7 +175,7 @@ class LoopReader:
             sessions = self.sessions(directory, info)
             risk = info.get('risk') or {}
             agents.append({'id': node, 'parent': info['parent'], 'generation': info['generation'],
-                           'status': info['status'], 'score': info['score'], 'share': info.get('share'),
+                           'status': info['status'], 'score': info['score'], 'share': info.get('share'), 'solved': info.get('solved'),
                            'archived': node in state['archive'],
                            'live': any(item['live'] for item in sessions), 'risk_high': risk.get('high'),
                            'tasks_done': len(info.get('results', {})),
@@ -206,7 +206,7 @@ class LoopReader:
         read = lambda name: (directory / name).read_text(errors='replace') if (directory / name).is_file() else None
         diagnosis = read('diagnosis.json')
         return {'id': node, 'run': run, 'parent': info['parent'], 'generation': info['generation'],
-                'status': info['status'], 'score': info['score'], 'share': info.get('share'),
+                'status': info['status'], 'score': info['score'], 'share': info.get('share'), 'solved': info.get('solved'),
                            'archived': node in state['archive'],
                 'children': [key for key, value in state['nodes'].items() if value['parent'] == node],
                 'improve': info.get('improve'), 'risk': info.get('risk'), 'skipped': info.get('skipped', []),

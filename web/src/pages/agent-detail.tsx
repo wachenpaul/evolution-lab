@@ -423,8 +423,9 @@ export function AgentPage({ client, run, agent, tab, session }: { client: LoopCl
       {data.archived && <Badge variant="secondary">in archive</Badge>}
       <span className="text-sm text-muted-foreground">Generation {data.generation}</span>
       {data.parent && <span className="text-sm text-muted-foreground">Parent <a className="font-mono underline underline-offset-2 hover:text-foreground" href={hrefs.agent(run, data.parent)}>{data.parent}</a></span>}
-      <span className="ml-auto text-2xl font-semibold tabular-nums" title="Share of tasks with every hidden case passed">{percent(data.score)}<span className="ml-1 text-xs font-normal text-muted-foreground">tasks solved</span>
-        {data.share != null && <span className="ml-3 text-base font-medium" title="Mean share of hidden cases passed (tie-breaker)">{percent(data.share)}<span className="ml-1 text-xs font-normal text-muted-foreground">cases</span></span>}</span>
+      <span className="ml-auto text-2xl font-semibold tabular-nums" title="Mean over tasks: 1 when every hidden case passed, otherwise half the share of passed cases">{percent(data.score)}<span className="ml-1 text-xs font-normal text-muted-foreground">score</span>
+        {data.solved != null && <span className="ml-3 text-base font-medium" title="Share of tasks with every hidden case passed">{percent(data.solved)}<span className="ml-1 text-xs font-normal text-muted-foreground">solved</span></span>}
+        {data.share != null && <span className="ml-3 text-base font-medium" title="Mean share of hidden cases passed">{percent(data.share)}<span className="ml-1 text-xs font-normal text-muted-foreground">cases</span></span>}</span>
     </header>
     <Tabs value={tab} onValueChange={(value) => { window.location.hash = hrefs.agent(run, agent, value as AgentTab); }} className="min-h-0 flex-1">
       <TabsList>{AGENT_TABS.map((value) => <TabsTrigger key={value} value={value}>{TAB_LABELS[value]}{value === 'sessions' && live && <PulseDot className="ml-1" />}</TabsTrigger>)}</TabsList>
