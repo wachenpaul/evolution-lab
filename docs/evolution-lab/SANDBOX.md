@@ -15,9 +15,17 @@ The intended supervisor sequence is:
 
 `execute_fixture()` implements this lifecycle for one typed approval and request. Its `LocalDockerBackend` accepts an approved absolute executable and an empty trusted CLI configuration directory. It connects only to the local Unix socket from Linux or WSL2. Its subprocess transport bounds both output pipes and cancels and reaps the client. A separate cleanup deadline applies to the exact container ID. Creation without a verified ID, and cleanup without an independently confirmed absence, return `RECOVERY_REQUIRED` with output suppressed.
 
-The test suite uses synthetic inspect records, an injected CLI transport, and short local test subprocesses. No Docker daemon is required for these tests. The reviewed fixture image, daemon and runtime compatibility, cgroup and seccomp enforcement, isolated artifact capture, and integration into the live scheduler remain open for target verification and approval.
+The test suite uses synthetic inspect records, an injected CLI transport, and short local test subprocesses. Daemon compatibility and enforcement of cgroup, seccomp and workspace boundaries require target verification before any candidate run.
 
 `execute_snapshot_job()` connects this lifecycle to the ledger. It checks the approved image, fixture, expected snapshot, host policy and preflight pins before reserving a worker slot. The worker polls the ledger for pause or stop even if the request comes from a different process. It passes only an opaque fixture request to the container. After cleanup, the trusted verifier checks the USTAR contents against the pinned snapshot digest. Verified artifacts follow the archive's split rules. An uncertain worker retains its reservation and requires independent cleanup before settlement.
+
+## Fixed snapshot reference image
+
+On Linux/amd64, `python -m evolution_lab prepare-snapshot-image --context results/snapshot-image` compiles the repository-owned fixture with `/usr/bin/cc` and a static C library. It prepares a fresh two-file Docker context without contacting Docker. Retain the emitted source, recipe and executable digests with the toolchain version. The worker accepts one exact fixture request and emits one fixed USTAR payload. The scratch image contains the fixture binary and no toolchain. This image exercises snapshot transport and verification.
+
+On the approved target, build that context with `docker build --platform linux/amd64 --network=none --iidfile results/snapshot-image.id results/snapshot-image`. Review the image contents, full image ID and actual host configuration independently. `python -m evolution_lab snapshot-fixture-spec --image-id IMAGE_ID` prints the expected snapshot identity and the image-bound benchmark digest for the trusted run manifest. Set a single job slot and one step. The ledger must already contain the matching run, successful independent preflight attestation and operator Start before the CLI can contact Docker.
+
+On that same authorized host run `python -m evolution_lab execute-snapshot-fixture --db results/control.db --run RUN_ID --image-id IMAGE_ID --docker-config EMPTY_CONFIG --archive-dir results/activity --confirm-fixture`. Use `--docker-bin` if the approved client lives outside `/usr/bin/docker`. This one-job command reaches `COMPLETED` after successful verification and cleanup. Uncertain cleanup retains the reservation. The software test compiles the reference twice, compares executable digests, verifies the emitted USTAR independently and exercises the operator entry point with synthetic daemon responses. The actual Docker run and any candidate filesystem exporter await target acceptance.
 
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v

@@ -62,6 +62,19 @@ def _parser():
     fixtures.add_argument('run_id')
     fixtures.add_argument('--confirm', action='store_true')
 
+    context = commands.add_parser('prepare-snapshot-image', help='build the reviewed snapshot fixture context offline')
+    context.add_argument('--context', type=Path, required=True)
+    fixture_spec = commands.add_parser('snapshot-fixture-spec', help='print one fixture specification for a pinned image')
+    fixture_spec.add_argument('--image-id', required=True)
+    snapshot = commands.add_parser('execute-snapshot-fixture', help='execute one reviewed fixture for an approved run')
+    snapshot.add_argument('--db', type=Path, required=True)
+    snapshot.add_argument('--run', required=True)
+    snapshot.add_argument('--image-id', required=True)
+    snapshot.add_argument('--docker-config', type=Path, required=True)
+    snapshot.add_argument('--docker-bin', type=Path, default=Path('/usr/bin/docker'))
+    snapshot.add_argument('--archive-dir', type=Path)
+    snapshot.add_argument('--confirm-fixture', action='store_true')
+
     backup = commands.add_parser('backup', help='create a new local SQLite ledger backup')
     backup.add_argument('--db', type=Path, required=True)
     backup.add_argument('--output', type=Path, required=True)
@@ -193,6 +206,59 @@ def _serve(args):
     return 0
 
 
+def _execute_snapshot_fixture(args):
+    from .docker_backend import LocalDockerBackend
+    from .run_manifest import AdmissionBudget, RunManifest
+    from .sandbox import PinnedSandboxImage
+    from .sandbox_lifecycle import FixtureHostApproval
+    from .snapshot_fixture_image import CANDIDATE_SHA256, reference_job
+    from .snapshot_job import SnapshotJobOutcome, execute_snapshot_job
+
+    if not args.confirm_fixture:
+        raise ValueError('Snapshot execution requires --confirm-fixture')
+    if not args.db.is_file():
+        raise ValueError('Existing approved run ledger required')
+    ledger = ControlLedger(args.db)
+    run = ledger.view(args.run)
+    manifest = dict(run['manifest'])
+    if manifest.pop('schema_version', None) != 1 or manifest.get('candidate_sha256') != CANDIDATE_SHA256:
+        raise ValueError('Run manifest does not approve the fixed snapshot fixture')
+    try:
+        manifest['budget'] = AdmissionBudget(**manifest['budget'])
+        pinned = RunManifest(**manifest)
+    except (TypeError, KeyError):
+        raise ValueError('Invalid approved snapshot fixture manifest') from None
+    approval = FixtureHostApproval(PinnedSandboxImage(args.image_id), pinned.policy_sha256, run['preflight_ref'])
+    job = reference_job()
+    if (run['state'] != 'RUNNING' or job.fingerprint(approval.image) != pinned.benchmark_suite_sha256
+            or pinned.budget.max_jobs != 1 or pinned.budget.step_limit != 1):
+        raise ValueError('Start the independently approved run bound to this snapshot image and fixture')
+    backend = LocalDockerBackend(args.docker_bin, args.docker_config)
+    archive = ActivityArchive(args.archive_dir) if args.archive_dir is not None else None
+    result = execute_snapshot_job(ledger, args.run, pinned, job, approval, backend, archive=archive)
+    successful = result.outcome is SnapshotJobOutcome.VERIFIED
+    if result.outcome is not SnapshotJobOutcome.RECOVERY_REQUIRED:
+        for _ in range(3):
+            run = ledger.view(args.run)
+            try:
+                if successful and run['state'] == 'RUNNING':
+                    run = ledger.command(args.run, command_id='snapshot-fixture-complete', actor='snapshot-fixture',
+                                         action='complete', expected_revision=run['revision'], confirmed=True,
+                                         reason='Fixed snapshot fixture verified and retired')
+                elif run['state'] not in ('STOPPED', 'COMPLETED', 'FAILED', 'RECOVERY_REQUIRED'):
+                    run = _request_stop(ledger, args.run, 'Fixed snapshot fixture is no longer active')
+                    if run['state'] == 'STOPPING':
+                        run = ledger.acknowledge_idle(args.run, expected_revision=run['revision'], supervisor_verified=True)
+                break
+            except ControlError:
+                changed = ledger.view(args.run)
+                if changed['revision'] == run['revision']:
+                    raise
+    run = ledger.view(args.run)
+    _write({'run_id': args.run, 'job_id': job.job_id, 'outcome': result.outcome.value, 'state': run['state']})
+    return 0 if successful and run['state'] == 'COMPLETED' else 3
+
+
 def main(argv=None):
     args = _parser().parse_args(argv)
     try:
@@ -203,6 +269,17 @@ def main(argv=None):
             report = check_coding_references()
             _write(report)
             return 0 if report['valid'] == report['negative_rejected'] == report['cases'] else 3
+        if args.command == 'prepare-snapshot-image':
+            from .snapshot_fixture_image import prepare_image_context
+            _write(prepare_image_context(args.context))
+            return 0
+        if args.command == 'snapshot-fixture-spec':
+            from .sandbox import PinnedSandboxImage
+            from .snapshot_fixture_image import fixture_spec
+            _write(fixture_spec(PinnedSandboxImage(args.image_id)))
+            return 0
+        if args.command == 'execute-snapshot-fixture':
+            return _execute_snapshot_fixture(args)
         if args.command == 'api-schema':
             from .api import create_app
             with TemporaryDirectory() as work:
