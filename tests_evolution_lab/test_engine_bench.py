@@ -84,7 +84,7 @@ class BenchmarkTests(unittest.TestCase):
                           workloads=Workloads(concurrency=(1, 2), repeats=1, max_tokens=256, decode_rows=10,
                                               decode_max_tokens=1024, prefill_blocks=20, timeout_seconds=30),
                           gpu=gpu or FakeGpu(), log=lambda *_: None, environ={'USERPROFILE': str(self.root)},
-                          listener=lambda port: None, pause=lambda seconds: None, **options)
+                          pause=lambda seconds: None, **{'listener': lambda port: [], **options})
 
         def opener(request, timeout):
             raise AssertionError('files are already in the store')
@@ -149,24 +149,54 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn('not installed', bench.skipped['no-reference'])
         self.assertIn('MSVCP140.dll', bench.skipped['no-runtime'])
 
-    def test_running_reference_is_stopped_only_when_its_path_matches(self):
-        catalog = self.catalog([profile('one', free_port())],
-                               engines={'fake': engine(running_port=8888, running_marker='.unsloth')})
-        calls = []
+    def test_running_reference_is_stopped_through_its_launcher_chain(self):
+        catalog = self.catalog([profile('one', free_port(), args=['unsloth', 'run'])],
+                               engines={'fake': engine('unsloth', running_port=8888, running_marker='unsloth')})
+        base = 'C:\\Users\\b\\AppData\\Roaming\\uv\\python\\cpython-3.13-windows-x86_64-none\\python.exe'
+        launcher = 'C:\\Users\\b\\.unsloth\\studio\\unsloth_studio\\Scripts\\unsloth.exe'
+        studio = [(4711, base, f'"{base}" -c "from unsloth_cli import main; main()" studio -p 8888'),
+                  (4700, launcher, f'"{launcher}" studio -p 8888'),
+                  (100, 'C:\\Windows\\explorer.exe', 'explorer.exe')]
+        calls, running = [], [True]
 
         def runner(argv, **options):
             calls.append(argv)
+            running[0] = False
             return subprocess.CompletedProcess(argv, 0, '', '')
 
-        studio = lambda port: (4242, 'C:\\Users\\bene\\.unsloth\\studio\\unsloth_studio\\Scripts\\python.exe')
-        self.assertEqual(stop_running_instance(catalog.engines['fake'], listener=studio, runner=runner,
-                                               log=lambda *_: None), 'fake process 4242 on port 8888')
-        self.assertEqual(calls, [['taskkill', '/PID', '4242', '/T', '/F']])
-        other = lambda port: (77, 'C:\\Program Files\\Other\\server.exe')
+        listener = lambda port: studio if running[0] else []
+        stopped = stop_running_instance(catalog.engines['fake'], listener=listener, runner=runner,
+                                        log=lambda *_: None, pause=lambda seconds: None)
+        self.assertEqual(calls, [['taskkill', '/PID', '4700', '/T', '/F']])
+        self.assertEqual(stopped, {'stopped': 'fake process 4700 on port 8888', 'executable': launcher})
+        other = lambda port: [(77, 'C:\\Program Files\\Other\\server.exe', 'server.exe --port 8888'),
+                              (60, 'C:\\Windows\\explorer.exe', 'explorer.exe')]
         with self.assertRaisesRegex(BenchError, 'not fake'):
             stop_running_instance(catalog.engines['fake'], listener=other, runner=runner)
         self.assertEqual(len(calls), 1)
-        self.assertIsNone(stop_running_instance(catalog.engines['fake'], listener=lambda port: None, runner=runner))
+        self.assertIsNone(stop_running_instance(catalog.engines['fake'], listener=lambda port: [], runner=runner))
+        stuck = lambda port: studio
+        with self.assertRaisesRegex(BenchError, 'did not stop'):
+            stop_running_instance(catalog.engines['fake'], listener=stuck, runner=runner, log=lambda *_: None,
+                                  pause=lambda seconds: None)
+
+    def test_reference_found_through_its_running_instance(self):
+        launcher = self.root / 'Studio' / 'Scripts' / 'unsloth.exe'
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b'')
+        catalog = self.catalog([profile('reference', free_port(), args=['unsloth', 'run'])],
+                               engines={'fake': engine('unsloth', running_port=8888, running_marker='unsloth')})
+        running = [True]
+
+        def runner(argv, **options):
+            running[0] = False
+            return subprocess.CompletedProcess(argv, 0, '', '')
+
+        chain = [(5, '/uv/python/python.exe', 'python.exe studio -p 8888'), (4, str(launcher), 'unsloth studio')]
+        bench = self.bench(catalog, listener=lambda port: chain if running[0] else [], runner=runner)
+        facts = bench.preflight()
+        self.assertEqual(bench.engine_paths['fake'], launcher)
+        self.assertEqual(facts['stopped'], ['fake process 4 on port 8888'])
 
     def test_changed_remote_code_refuses_to_start(self):
         catalog = self.catalog([profile('pinned', free_port(), layout={'code.py': 'code'},

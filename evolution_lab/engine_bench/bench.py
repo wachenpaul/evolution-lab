@@ -122,42 +122,74 @@ def gpu_identity(executable: str | None) -> dict:
         return {}
 
 
-def windows_listener(port: int, runner=subprocess.run) -> tuple[int, str] | None:
-    """The process listening on a local port and its executable path (Windows, no admin needed)."""
+def windows_listener(port: int, runner=subprocess.run) -> list[tuple[int, str, str]]:
+    """The process listening on a local port and its parents: ``(pid, executable, command line)``.
+
+    Windows only, no administrator rights needed for the user's own processes.
+    The parents matter because a Python venv launcher (``Scripts\\unsloth.exe``)
+    starts the base interpreter, and that base process is the one that listens.
+    """
     if os.name != 'nt':
-        return None
+        return []
     script = (f'$c = Get-NetTCPConnection -State Listen -LocalPort {int(port)} -ErrorAction SilentlyContinue | '
-              'Select-Object -First 1; if ($c) { $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; '
-              'Write-Output ("{0}`t{1}" -f $c.OwningProcess, $p.Path) }')
+              'Select-Object -First 1; if ($c) { $id = $c.OwningProcess; for ($i = 0; $i -lt 6 -and $id; $i++) { '
+              '$p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue; '
+              'if (-not $p) { break }; Write-Output ("{0}`t{1}`t{2}" -f $p.ProcessId, $p.ExecutablePath, '
+              "($p.CommandLine -replace \"`t\", ' ')); $id = $p.ParentProcessId } }")
     try:
         output = runner(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], stdin=subprocess.DEVNULL,
-                        capture_output=True, text=True, timeout=60, check=False).stdout.strip()
-        pid, _, path = output.partition('\t')
-        return (int(pid), path.strip()) if output else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+                        capture_output=True, text=True, timeout=60, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    chain = []
+    for line in (output or '').splitlines():
+        pid, _, rest = line.strip().partition('\t')
+        path, _, command = rest.partition('\t')
+        if pid.isdigit():
+            chain.append((int(pid), path.strip(), command.strip()))
+    return chain
 
 
-def stop_running_instance(engine: Engine, *, listener=windows_listener, runner=subprocess.run, log=print) -> str | None:
+def stop_running_instance(engine: Engine, *, listener=windows_listener, runner=subprocess.run, log=print,
+                          pause=time.sleep) -> dict | None:
     """Stop the owner's running instance of an engine (Unsloth Studio), because it holds the GPU.
 
-    Only a process whose executable path contains the engine's marker is
-    stopped; anything else on that port is reported and left alone.
+    The listening process or one of its two nearest parents must name the
+    engine's marker in its executable path or command line. The topmost
+    process of that matching chain is stopped with its whole tree. Anything
+    else on the port is reported and left alone.
     """
     port, marker = engine.install.running_port, engine.install.running_marker
     if port is None:
         return None
-    found = listener(port)
-    if found is None:
+    chain = listener(port)
+    if not chain:
         return None
-    pid, path = found
-    if marker.lower() not in path.lower().replace('\\', '/'):
+
+    def matches(entry):
+        return marker.lower() in (entry[1] + ' ' + entry[2]).lower()
+
+    first = next((index for index, entry in enumerate(chain[:3]) if matches(entry)), None)
+    if first is None:
+        pid, path, _ = chain[0]
         raise BenchError(f'port {port} is used by {path or f"process {pid}"}, which is not {engine.name}; '
                          'close it before the benchmark')
-    log(f'Stopping the running {engine.name} instance on port {port} (process {pid}) to free the GPU')
+    top = first
+    while top + 1 < len(chain) and matches(chain[top + 1]):
+        top += 1
+    pid = chain[top][0]
+    executable = next((entry[1] for entry in chain[first:top + 1]
+                       if Path(entry[1].replace('\\', '/')).name.lower() == f'{engine.install.binary.lower()}.exe'), None)
+    log(f'Stopping the running {engine.name} instance on port {port} (process {pid} and its children) to free the GPU')
     runner(['taskkill', '/PID', str(pid), '/T', '/F'], stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
            check=False)
-    return f'{engine.name} process {pid} on port {port}'
+    for _ in range(60):
+        if not listener(port):
+            break
+        pause(1)
+    else:
+        raise BenchError(f'{engine.name} on port {port} did not stop; close it before the benchmark')
+    return {'stopped': f'{engine.name} process {pid} on port {port}', 'executable': executable}
 
 
 def verify_remote_code(profile: Profile, model_dir: Path) -> None:
@@ -238,17 +270,25 @@ class Benchmark:
     def preflight(self) -> dict:
         facts = {'os': platform.platform(), 'python': platform.python_version(), 'physical_cores': self.threads,
                  'ram_bytes': total_ram_bytes(), 'gpu': gpu_identity(self.gpu.executable), 'stopped': []}
+        discovered = {}
+        for engine in self.catalog.engines.values():
+            stopped = stop_running_instance(engine, listener=self.listener, runner=self.runner, log=self.log,
+                                            pause=self.pause)
+            if stopped:
+                facts['stopped'].append(stopped['stopped'])
+                if stopped['executable']:
+                    discovered[engine.name] = Path(stopped['executable'])
+                self.pause(5)
         for engine in self.selected_engines():
             if engine.install.kind == 'external':
                 try:
                     self.engine_paths[engine.name] = find_external(engine, self.environ)
                 except NotInstalled as error:
-                    self._skip_engine(engine.name, f'{error}; the reference runs only where the owner installed it')
-        for engine in self.catalog.engines.values():
-            stopped = stop_running_instance(engine, listener=self.listener, runner=self.runner, log=self.log)
-            if stopped:
-                facts['stopped'].append(stopped)
-                self.pause(5)
+                    if engine.name in discovered and discovered[engine.name].is_file():
+                        self.engine_paths[engine.name] = discovered[engine.name]
+                    else:
+                        self._skip_engine(engine.name,
+                                          f'{error}; the reference runs only where the owner installed it')
         reading = self.gpu.read()
         if reading is None:
             raise BenchError('nvidia-smi did not report the GPU; install or repair the NVIDIA driver first')
