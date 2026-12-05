@@ -16,7 +16,8 @@ import time
 from typing import Protocol
 
 from .run_manifest import SHA256
-from .sandbox import FixtureRequest, PinnedSandboxImage, SandboxError, SandboxPlan, prepare_fixture, verify_created_container
+from .sandbox import (FixtureRequest, PinnedSandboxImage, SandboxError, SandboxPlan, WorkspaceMount, prepare_fixture,
+                      verify_created_container)
 
 
 class FixtureBackend(Protocol):
@@ -117,9 +118,16 @@ def _remove_and_verify(backend: FixtureBackend, identifier: str) -> bool:
 
 
 def execute_fixture(backend: FixtureBackend, approval: FixtureHostApproval, request: FixtureRequest, *,
-                    deadline: float | None = None, cancellation: Event | None = None) -> FixtureLifecycleResult:
-    """Inspect, start and retire exactly one trusted fixture container."""
-    if type(approval) is not FixtureHostApproval or type(request) is not FixtureRequest:
+                    deadline: float | None = None, cancellation: Event | None = None,
+                    workspace: WorkspaceMount | None = None) -> FixtureLifecycleResult:
+    """Inspect, start and retire exactly one trusted fixture container.
+
+    With a workspace, the container's /work is the supervisor's prepared host
+    directory. ``cleanup_confirmed`` then also means that no process of this
+    worker can still write to it.
+    """
+    if (type(approval) is not FixtureHostApproval or type(request) is not FixtureRequest
+            or (workspace is not None and type(workspace) is not WorkspaceMount)):
         raise SandboxError('explicit trusted fixture approval and request required')
     ceiling = time.monotonic() + SandboxPlan.wall_seconds
     if deadline is not None and (type(deadline) not in (int, float) or not -1e15 < deadline < 1e15
@@ -133,7 +141,7 @@ def execute_fixture(backend: FixtureBackend, approval: FixtureHostApproval, requ
     try:
         _check(expires, cancellation)
         image = backend.inspect_image(approval.image.image_id, **limits)
-        plan = prepare_fixture(approval.image, request, image)
+        plan = prepare_fixture(approval.image, request, image, workspace=workspace)
         _check(expires, cancellation)
     except Exception as error:
         return FixtureLifecycleResult(_outcome(error), True)

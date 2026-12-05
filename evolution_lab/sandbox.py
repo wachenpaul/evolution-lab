@@ -92,16 +92,53 @@ class FixtureRequest:
         object.__setattr__(self, 'stdin', payload)
 
 
+_WORKSPACE_SOURCE = re.compile(r'/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+')
+_WORKER_USER = re.compile(r'([1-9][0-9]{0,9}):([1-9][0-9]{0,9})')
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceMount:
+    """A supervisor-created host directory that becomes the worker's /work.
+
+    The supervisor creates the directory on a verified dedicated filesystem and
+    owns its lifecycle. The worker runs as the given non-root user, which owns
+    the directory, so the host can read every file the worker leaves behind.
+    """
+
+    source: str
+    user: str = _USER
+
+    def __post_init__(self) -> None:
+        if (type(self.source) is not str or len(self.source) > 1024 or _WORKSPACE_SOURCE.fullmatch(self.source) is None
+                or any(part in ('.', '..') for part in self.source.split('/'))):
+            raise SandboxError('workspace mount requires a normalized absolute host path')
+        if type(self.user) is not str or _WORKER_USER.fullmatch(self.user) is None:
+            raise SandboxError('workspace worker requires an explicit non-root uid:gid')
+
+
 @dataclass(frozen=True, slots=True)
 class SandboxPlan:
     image: PinnedSandboxImage
     request: FixtureRequest = field(repr=False)
+    workspace: WorkspaceMount | None = None
     wall_seconds: ClassVar[int] = 30
     max_output_bytes: ClassVar[int] = 65_536
 
     def __post_init__(self) -> None:
         if type(self.image) is not PinnedSandboxImage or type(self.request) is not FixtureRequest:
             raise SandboxError('fixture plan requires a pinned image and data-only request')
+        if self.workspace is not None and type(self.workspace) is not WorkspaceMount:
+            raise SandboxError('fixture plan requires a typed workspace mount')
+
+    @property
+    def user(self) -> str:
+        return _USER if self.workspace is None else self.workspace.user
+
+    @property
+    def _work_argument(self) -> str:
+        if self.workspace is None:
+            return f'--tmpfs={_WORKDIR}:{_TMPFS}'
+        return f'--mount=type=bind,source={self.workspace.source},target={_WORKDIR},bind-propagation=rprivate'
 
     @property
     def stdin(self) -> bytes:
@@ -111,9 +148,9 @@ class SandboxPlan:
     def create_argv(self) -> tuple[str, ...]:
         return (
             'docker', 'container', 'create', '--pull=never', '--platform=linux/amd64', '--interactive',
-            '--network=none', '--read-only', f'--user={_USER}', '--cap-drop=ALL', f'--security-opt={_SECURITY}',
+            '--network=none', '--read-only', f'--user={self.user}', '--cap-drop=ALL', f'--security-opt={_SECURITY}',
             '--ipc=private', '--cgroupns=private', '--runtime=runc', '--init=false',
-            f'--tmpfs={_WORKDIR}:{_TMPFS}', f'--cpus={_CPUS}', f'--memory={_MEMORY}', f'--memory-swap={_MEMORY}',
+            self._work_argument, f'--cpus={_CPUS}', f'--memory={_MEMORY}', f'--memory-swap={_MEMORY}',
             f'--pids-limit={_PIDS}', f'--shm-size={_SHM}', '--log-driver=none', '--restart=no', '--no-healthcheck',
             f'--stop-timeout={_STOP_TIMEOUT}', f'--hostname={_HOSTNAME}', f'--workdir={_WORKDIR}',
             *(f'--env={variable}' for variable in _ENV), f'--entrypoint={_ENTRYPOINT}', self.image.image_id, _MODE,
@@ -146,8 +183,8 @@ def _require_paths(data: dict, name: str, required: frozenset[str]) -> None:
         raise SandboxError(f'inspect policy mismatch for {name}')
 
 
-def _verify_config(config: dict) -> None:
-    _expect(config, User=_USER, WorkingDir=_WORKDIR, Entrypoint=[_ENTRYPOINT], Cmd=[_MODE])
+def _verify_config(config: dict, user: str = _USER) -> None:
+    _expect(config, User=user, WorkingDir=_WORKDIR, Entrypoint=[_ENTRYPOINT], Cmd=[_MODE])
     environment = config.get('Env')
     if (type(environment) is not list or len(environment) != len(_ENV)
         or any(type(value) is not str for value in environment) or set(environment) != set(_ENV)):
@@ -155,9 +192,10 @@ def _verify_config(config: dict) -> None:
     _require_empty(config, 'Volumes', 'ExposedPorts', 'OnBuild')
 
 
-def prepare_fixture(image: PinnedSandboxImage, request: FixtureRequest, inspected_image: object) -> SandboxPlan:
+def prepare_fixture(image: PinnedSandboxImage, request: FixtureRequest, inspected_image: object, *,
+                    workspace: WorkspaceMount | None = None) -> SandboxPlan:
     """Check trusted local image inspect data before planning container creation."""
-    plan = SandboxPlan(image, request)
+    plan = SandboxPlan(image, request, workspace)
     inspection = _section(inspected_image, 'image')
     _expect(inspection, Id=image.image_id, Os='linux', Architecture='amd64')
     config = _section(inspection.get('Config'), 'image config')
@@ -171,11 +209,36 @@ def prepare_fixture(image: PinnedSandboxImage, request: FixtureRequest, inspecte
     return plan
 
 
-def _verify_mounts(mounts: object) -> None:
+def _verify_mounts(mounts: object, workspace: WorkspaceMount | None) -> None:
     if type(mounts) is not list or len(mounts) > 1:
         raise SandboxError('unexpected container mounts')
-    if mounts:
+    if workspace is not None:
+        if len(mounts) != 1:
+            raise SandboxError('workspace container requires exactly its bind mount')
+        _expect(_section(mounts[0], 'mount'), Type='bind', Source=workspace.source, Destination=_WORKDIR,
+                RW=True, Propagation='rprivate')
+    elif mounts:
         _expect(_section(mounts[0], 'mount'), Type='tmpfs', Destination=_WORKDIR, Source='', RW=True)
+
+
+def _verify_host_workspace(host: dict, workspace: WorkspaceMount | None) -> None:
+    if workspace is None:
+        _expect(host, Tmpfs={_WORKDIR: _TMPFS})
+        _require_empty(host, 'Mounts')
+        return
+    _require_empty(host, 'Tmpfs')
+    declared = host.get('Mounts')
+    if type(declared) is not list or len(declared) != 1:
+        raise SandboxError('workspace container requires exactly one declared mount')
+    mount = _section(declared[0], 'declared mount')
+    if set(mount) - {'Type', 'Source', 'Target', 'BindOptions', 'ReadOnly', 'Consistency'}:
+        raise SandboxError('workspace mount has unexpected options')
+    _expect(mount, Type='bind', Source=workspace.source, Target=_WORKDIR)
+    if mount.get('ReadOnly', False) is not False or mount.get('Consistency', '') not in ('', 'default'):
+        raise SandboxError('workspace mount has an altered access mode')
+    options = _section(mount.get('BindOptions'), 'bind options')
+    if options != {'Propagation': 'rprivate'}:
+        raise SandboxError('workspace mount has unexpected bind options')
 
 
 def _verify_network(network: dict) -> None:
@@ -202,13 +265,13 @@ def verify_created_container(plan: SandboxPlan, inspected_container: object, *, 
     _expect(inspection, Id=created_id, Image=plan.image.image_id, Path=_ENTRYPOINT, Args=[_MODE])
     _expect(_section(inspection.get('State'), 'state'), Status='created', Running=False, Pid=0)
     config = _section(inspection.get('Config'), 'config')
-    _verify_config(config)
+    _verify_config(config, plan.user)
     _expect(config, Image=plan.image.image_id, Hostname=_HOSTNAME, OpenStdin=True, Tty=False,
             Healthcheck={'Test': ['NONE']}, StopTimeout=_STOP_TIMEOUT)
     host = _section(inspection.get('HostConfig'), 'host config')
     _expect(host, Privileged=False, ReadonlyRootfs=True, NetworkMode='none', CapDrop=['ALL'], SecurityOpt=[_SECURITY],
             IpcMode='private', CgroupnsMode='private', PidMode='', UTSMode='', UsernsMode='', Runtime='runc', Init=False,
-            Tmpfs={_WORKDIR: _TMPFS}, NanoCpus=_CPUS * 1_000_000_000, Memory=_MEMORY, MemorySwap=_MEMORY,
+            NanoCpus=_CPUS * 1_000_000_000, Memory=_MEMORY, MemorySwap=_MEMORY,
             PidsLimit=_PIDS, ShmSize=_SHM, AutoRemove=False, PublishAllPorts=False)
     _expect(_section(host.get('LogConfig'), 'logging'), Type='none', Config={})
     _expect(_section(host.get('RestartPolicy'), 'restart policy'), Name='no', MaximumRetryCount=0)
@@ -216,8 +279,9 @@ def verify_created_container(plan: SandboxPlan, inspected_container: object, *, 
     _require_paths(host, 'ReadonlyPaths', _READ_ONLY_PATHS)
     if host.get('OomKillDisable') is not None and host['OomKillDisable'] is not False:
         raise SandboxError('container has an altered memory policy')
-    _require_empty(host, 'CapAdd', 'Binds', 'Mounts', 'VolumesFrom', 'Devices', 'DeviceCgroupRules', 'DeviceRequests',
+    _verify_host_workspace(host, plan.workspace)
+    _require_empty(host, 'CapAdd', 'Binds', 'VolumesFrom', 'Devices', 'DeviceCgroupRules', 'DeviceRequests',
                    'GroupAdd', 'Links', 'PortBindings', 'Sysctls', 'ExtraHosts', 'Dns', 'DnsOptions', 'DnsSearch')
-    _verify_mounts(inspection.get('Mounts'))
+    _verify_mounts(inspection.get('Mounts'), plan.workspace)
     _verify_network(_section(inspection.get('NetworkSettings'), 'network settings'))
     return created_id

@@ -31,7 +31,43 @@ On that same authorized host run `python -m evolution_lab execute-snapshot-fixtu
 
 ## Workspace export after cleanup
 
-The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after confirming that the workspace is quiescent and its descriptor is bound to the approved fixture. The exporter walks only `agent/` using pinned directory and file descriptors. It rejects symlinks, hardlinks, special files, case collisions, mount crossings, unstable files, and depth, count or byte overruns. It emits canonical USTAR bytes for independent inspection via `read_snapshot_archive()`. The capture does not itself verify candidate process cleanup. Tests reproduce mount changes and file edits without a live worker, and the general candidate scheduler must enforce the quiescence precondition before integrating this exporter.
+The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after confirming that the workspace is quiescent and its descriptor is bound to the approved fixture. The exporter walks only `agent/` using pinned directory and file descriptors. It rejects symlinks, hardlinks, special files, case collisions, mount crossings, unstable files, and depth, count or byte overruns. It emits canonical USTAR bytes for independent inspection via `read_snapshot_archive()`. The capture does not itself verify candidate process cleanup; the candidate scheduler below enforces that precondition.
+
+## Candidate workspaces
+
+Candidate workers edit their agent code in a host directory that the supervisor owns (owner decision, see [DECISIONS](DECISIONS.md)). `evolution_lab.candidate_workspace.WorkspaceRoot` accepts an operator-provided root directory only if:
+
+- the path is canonical and absolute, contains no links, and is a private (`0700`) directory owned by the supervisor;
+- its filesystem is mounted `noexec,nosuid,nodev`;
+- the whole filesystem is at most the configured size (64 MiB by default, 1 GiB at most). A bind mount has no size limit of its own, so a dedicated small filesystem is the limit. A candidate that fills it only makes jobs on that filesystem fail.
+
+The supervisor repeats these checks before every job. For each job it creates a fresh directory, writes the parent's `agent/` files into it through pinned descriptors and binds that directory as the worker's `/work`. Docker applies the source filesystem's `noexec,nosuid,nodev` flags inside the container. A supervisor running as root hands the directory to UID/GID 10001 and runs the worker as that user. A non-root supervisor runs the worker under its own UID and GID, which must not be root. The other sandbox settings are unchanged: no network, read-only root filesystem, no capabilities, no new privileges, and the same CPU, memory and process limits.
+
+Before start, `verify_created_container()` requires exactly one bind mount at `/work` with the expected source, read-write access and `rprivate` propagation, and no tmpfs, legacy binds or further mounts. Plans without a workspace still reject every bind mount.
+
+`execute_candidate_job()` and `execute_candidate_batch()` admit each job through the ledger. Capture happens only after Docker has reported the worker's exit and the container's verified removal. A container's main process ending also ends every remaining process in its PID namespace. Each job ends with one of these results:
+
+- `captured`: the child snapshot differs from the parent. The archive receives the child as `candidate.tar`, a bounded `workspace.diff` and a `workspace-report.json` listing added, removed and modified paths.
+- `unchanged`: the worker left the parent's bytes as they were. Only the report is archived.
+- `invalid_workspace`: the worker left links, special files or oversized content. Nothing is captured.
+- `worker_failed`, `cancelled` or `admission_closed`: the worker failed, was stopped, or the ledger did not admit it.
+- `recovery_required`: removal could not be confirmed. The ledger keeps the reservation, the workspace stays on disk for review and nothing is captured.
+- `workspace_unavailable`: the root failed its checks. The ledger and Docker are never contacted.
+
+All jobs of a batch start from the parent that the run manifest pins as its candidate. A child snapshot is evidence for paired evaluation and human review. It is never promoted automatically.
+
+The repository-owned reference worker (`sandbox/workspace-fixture/worker.c`) edits and adds files, leaves the parent unchanged, plants a symlink or fails, depending on its fixed request. In edit mode it also leaves a background process behind that would write a file two seconds later. Prepare and run the reference batch on an authorized host:
+
+```sh
+python -m evolution_lab prepare-workspace-image --context results/workspace-image
+docker build --platform linux/amd64 --network=none --iidfile results/workspace-image.id results/workspace-image
+python -m evolution_lab workspace-batch-spec --image-id IMAGE_ID
+sudo mount -t tmpfs -o size=64m,noexec,nosuid,nodev,mode=0700 tmpfs /srv/evolution-lab/workspaces
+python -m evolution_lab execute-workspace-batch --db results/control.db --run RUN_ID --image-id IMAGE_ID \
+    --docker-config EMPTY_CONFIG --archive-dir results/activity --workspace-root /srv/evolution-lab/workspaces --confirm-fixture
+```
+
+Create the tmpfs as the user that will run the supervisor, or `chown` it to that user afterwards. `python -m unittest discover -s tests_evolution_lab -p test_candidate_workspace.py -v` covers the policy, root checks, capture and every outcome with a simulated daemon. With `EVOLUTION_LAB_CHECK_DOCKER=1` and root privileges, `test_candidate_workspace_docker.py` mounts a 32 MiB tmpfs and runs the reference worker in real containers. These checks cover parallel capture through the operator command, rejection of planted links, worker failure, and the fact that container exit ends the straggler before capture.
 
 ## Docker software release checks
 

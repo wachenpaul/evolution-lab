@@ -14,8 +14,8 @@ P0 target verification and P1 runtime acceptance are open. This page records the
 | Area | Target evidence |
 |---|---|
 | Worker environment | A reviewed, nonprivileged runtime with a pinned image and toolchain. Verify fixed CPU, memory, process, storage and time bounds. |
-| Trust boundary | Use harmless negative fixtures to check workspace containment, symlink rejection, unavailable host mounts and credentials, no external network, and inaccessible verifier inputs and management controls. |
-| Export and evaluation | Verify worker exit before capture. Check contained regular-file export against its digest. Evaluate using independent trusted state and compare the parent and child on matched cases, profile and budgets. |
+| Trust boundary | Use harmless negative fixtures to check workspace containment, symlink rejection, unavailable host mounts other than the job's own workspace directory, unavailable credentials, no external network, and inaccessible verifier inputs and management controls. |
+| Export and evaluation | Mount the candidate workspace root as a dedicated size-bounded `noexec,nosuid,nodev` filesystem and run `execute-workspace-batch` once. Verify worker exit before capture. Check contained regular-file export against its digest. Evaluate using independent trusted state and compare the parent and child on matched cases, profile and budgets. |
 | Stop and recovery | Exercise real cancellation and cleanup, including timed-out tools, lost workers and restarts. Confirm no duplicate jobs, no reserved-budget loss and no remaining processes after a verified stop. |
 | Review and activation | Keep candidate admission and promotion under human review. Obtain explicit approval for the bounded baseline after the preceding checks. The upstream runner remains a comparison reference. |
 

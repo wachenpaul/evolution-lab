@@ -8,7 +8,7 @@ import time
 
 from .control import ControlError, ControlLedger, WorkerCancellation
 from .run_manifest import RunManifest
-from .sandbox import FixtureRequest
+from .sandbox import FixtureRequest, WorkspaceMount
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome, FixtureLifecycleResult, execute_fixture
 
 
@@ -18,7 +18,8 @@ class FixtureAdmissionError(ControlError):
 
 def run_ledger_fixture(ledger: ControlLedger, run_id: str, manifest: RunManifest, approval: FixtureHostApproval,
                        backend: FixtureBackend, request: FixtureRequest, *, job_id: str, fingerprint: str,
-                       wall_seconds: int, steps: int, cancellation: Event | None = None) -> FixtureLifecycleResult:
+                       wall_seconds: int, steps: int, cancellation: Event | None = None,
+                       workspace: WorkspaceMount | None = None) -> FixtureLifecycleResult:
     """Reserve one pinned fixture and retain the reservation if cleanup is uncertain."""
     worker_cancel = WorkerCancellation(ledger, run_id, job_id, cancellation)
     run = ledger.view(run_id)
@@ -33,7 +34,7 @@ def run_ledger_fixture(ledger: ControlLedger, run_id: str, manifest: RunManifest
         raise FixtureAdmissionError(str(error)) from error
     try:
         fixture = execute_fixture(backend, approval, request, deadline=time.monotonic() + wall_seconds,
-                                  cancellation=worker_cancel)
+                                  cancellation=worker_cancel, workspace=workspace)
     except BaseException:
         ledger.mark_worker_uncertain(run_id, job_id)
         raise

@@ -77,8 +77,8 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
 
     def approved_run(self, run_id, image, job, candidate_sha256, steps):
         inspection = self.backend.inspect_image(image.image_id, deadline=time.monotonic() + 5, cancellation=None)
-        fixtures = job.jobs if type(job) is SnapshotBatch else (job,)
-        slots = job.slots if type(job) is SnapshotBatch else 1
+        fixtures = getattr(job, 'jobs', (job,))
+        slots = getattr(job, 'slots', 1)
         for fixture in fixtures:
             prepare_fixture(image, fixture.request, inspection)
         report_sha = hashlib.sha256(json.dumps(inspection, sort_keys=True).encode()).hexdigest()

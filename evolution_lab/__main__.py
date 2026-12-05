@@ -99,6 +99,10 @@ def _parser():
             proposal.add_argument('--run', required=True)
             proposal.add_argument('--output', type=Path, required=True)
             proposal.add_argument('--confirm-proposal', action='store_true')
+    workspace_context = commands.add_parser('prepare-workspace-image', help='build the reviewed workspace fixture context offline')
+    workspace_context.add_argument('--context', type=Path, required=True)
+    workspace_spec = commands.add_parser('workspace-batch-spec', help='print the fixed candidate workspace batch specification')
+    workspace_spec.add_argument('--image-id', required=True)
     fixture_spec = commands.add_parser('snapshot-fixture-spec', help='print one fixture specification for a pinned image')
     fixture_spec.add_argument('--image-id', required=True)
     batch_spec = commands.add_parser('snapshot-batch-spec', help='print the fixed snapshot batch specification')
@@ -107,7 +111,8 @@ def _parser():
     capability_spec.add_argument('--image-id', required=True)
     capability_spec.add_argument('--pilot', required=True)
     for mode, command in (('snapshot', 'execute-snapshot-fixture'), ('capability', 'execute-capability-fixture'),
-                          ('snapshot batch', 'execute-snapshot-batch'), ('coding reference', 'execute-coding-fixture')):
+                          ('snapshot batch', 'execute-snapshot-batch'), ('coding reference', 'execute-coding-fixture'),
+                          ('workspace batch', 'execute-workspace-batch')):
         execution = commands.add_parser(command, help=f'execute a reviewed {mode} for an approved run')
         execution.add_argument('--db', type=Path, required=True)
         execution.add_argument('--run', required=True)
@@ -118,6 +123,10 @@ def _parser():
         execution.add_argument('--confirm-fixture', action='store_true')
         if mode == 'capability':
             execution.add_argument('--pilot', required=True)
+        if mode == 'workspace batch':
+            execution.add_argument('--workspace-root', type=Path, required=True,
+                                   help='private directory on a dedicated size-bounded noexec,nosuid,nodev filesystem')
+            execution.add_argument('--workspace-max-bytes', type=int, default=64 * 1024 * 1024)
         if mode == 'coding reference':
             execution.add_argument('--family', choices=FAMILIES, required=True)
             execution.add_argument('--candidate-sha256')
@@ -337,6 +346,15 @@ def _execute_approved_fixture(args):
         job = reference_batch()
         candidate, steps, execute = CANDIDATE_SHA256, len(job.jobs), execute_snapshot_batch
         slots = job.slots
+    elif args.command == 'execute-workspace-batch':
+        from functools import partial
+        from .candidate_job import execute_candidate_batch
+        from .candidate_workspace import WorkspaceRoot
+        from .workspace_fixture_image import PARENT_SHA256, reference_batch
+        job = reference_batch()
+        workspaces = WorkspaceRoot(args.workspace_root, max_filesystem_bytes=args.workspace_max_bytes)
+        execute = partial(_with_workspaces, execute_candidate_batch, workspaces)
+        candidate, steps, slots = PARENT_SHA256, len(job.jobs), job.slots
     elif args.command == 'execute-coding-fixture':
         from .coding_job import execute_coding_job, training_coding_job
         job = training_coding_job(args.family, args.candidate_sha256)
@@ -356,7 +374,7 @@ def _execute_approved_fixture(args):
     archive = ActivityArchive(args.archive_dir) if args.archive_dir is not None else None
     result = execute(ledger, args.run, pinned, job, approval, backend, archive=archive)
     outcome = result.outcome.value
-    successful = outcome == 'verified'
+    successful = outcome in ('verified', 'captured', 'unchanged')
     if outcome != 'recovery_required':
         for _ in range(3):
             run = ledger.view(args.run)
@@ -378,12 +396,23 @@ def _execute_approved_fixture(args):
     report = {'run_id': args.run, 'outcome': outcome, 'state': run['state']}
     if args.command == 'execute-snapshot-batch':
         report['jobs'] = [{'id': identifier, 'outcome': status.value} for identifier, status in result.outcomes]
+    elif args.command == 'execute-workspace-batch':
+        report['jobs'] = [{'id': identifier, 'outcome': item.outcome.value,
+                           'child_sha256': None if item.child is None else item.child.identity.sha256}
+                          for identifier, item in result.results]
     else:
         report['job_id'] = job.job_id
     if getattr(result, 'report_sha256', None) is not None:
         report['report_sha256'] = result.report_sha256
     _write(report)
     return 0 if successful and run['state'] == 'COMPLETED' else 3
+
+
+def _with_workspaces(execute, workspaces, ledger, run_id, manifest, job, approval, backend, *, archive=None):
+    try:
+        return execute(ledger, run_id, manifest, job, approval, backend, workspaces, archive=archive)
+    finally:
+        workspaces.close()
 
 
 def main(argv=None):
@@ -415,6 +444,15 @@ def main(argv=None):
             from .sandbox import PinnedSandboxImage
             _write(coding_spec(training_coding_job(args.family, args.candidate_sha256), PinnedSandboxImage(args.image_id)))
             return 0
+        if args.command == 'prepare-workspace-image':
+            from .workspace_fixture_image import prepare_image_context as prepare_workspace_context
+            _write(prepare_workspace_context(args.context))
+            return 0
+        if args.command == 'workspace-batch-spec':
+            from .sandbox import PinnedSandboxImage
+            from .workspace_fixture_image import batch_spec as workspace_batch_spec
+            _write(workspace_batch_spec(PinnedSandboxImage(args.image_id)))
+            return 0
         if args.command == 'snapshot-fixture-spec':
             from .sandbox import PinnedSandboxImage
             from .snapshot_fixture_image import fixture_spec
@@ -430,7 +468,8 @@ def main(argv=None):
             from .sandbox import PinnedSandboxImage
             _write(pilot_spec(reference_pilot(args.pilot), PinnedSandboxImage(args.image_id)))
             return 0
-        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture', 'execute-snapshot-batch', 'execute-coding-fixture'):
+        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture', 'execute-snapshot-batch',
+                            'execute-coding-fixture', 'execute-workspace-batch'):
             return _execute_approved_fixture(args)
         if args.command == 'api-schema':
             from .api import create_app
