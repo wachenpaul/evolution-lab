@@ -21,6 +21,8 @@ are bounded data operations.
 | Calendar booking | Reserve a requested hour | Find the earliest free hour | Find a contiguous interval across two calendars |
 | Release handoff | Format a note and mark a local handoff ready | Add the issue component | Include the test count and request review before marking ready |
 
+Release handoff also has opt-in L4–L6 pilot cases. L4 joins issue, release and independent check metadata before review. L5 requires a common calendar window. L6 adds a deferred path for failed checks with a follow-up record and an empty schedule. Prerequisite edits invalidate dependent state. The nine tested cases span three seeds per tier and include both L6 outcomes. Difficulty and cost calibration require later pilot observations. The pinned 45-case reference suite retains its original contents and digest.
+
 Trusted callers assemble `CaseRequest` values with a family, difficulty, seed
 and split, then call `build_suite`. The suite fingerprint covers the public and
 trusted definitions, initial state, action rules and reference plans. The suite

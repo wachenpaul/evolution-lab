@@ -9,6 +9,7 @@ from evolution_lab.benchmarks import (
     CaseRequest,
     Difficulty,
     Family,
+    REFERENCE_DIFFICULTIES,
     build_suite,
     generate_case,
     run_reference,
@@ -23,7 +24,7 @@ class BenchmarkTests(unittest.TestCase):
     def test_reference_passes_all_families_tiers_and_multiple_seeds(self):
         self.assertEqual(len(Family), 5)
         suite = build_suite(CaseRequest(family, difficulty, seed, Split.TRAIN)
-                            for family in Family for difficulty in Difficulty for seed in (7, 42, 105))
+                            for family in Family for difficulty in REFERENCE_DIFFICULTIES for seed in (7, 42, 105))
         self.assertEqual(len(suite.cases), 45)
         self.assertEqual(suite.sha256, "e1395d14c6cd356b27e0f68c1400e58d3183bfdeddbcd0023a234e4eb7d08228")
         for case in suite.cases:
@@ -168,6 +169,36 @@ class BenchmarkTests(unittest.TestCase):
         session.apply("mark_ready", True)
         session.apply("save_release_note", note)
         self.assertEqual(case.evaluate(session).verdict, Verdict.PASS)
+
+    def test_advanced_handoff_is_seeded_and_has_positive_and_negative_reference_cases(self):
+        plans = tuple(CaseRequest(Family.RELEASE_HANDOFF, level, seed, Split.TRAIN)
+                      for level in (Difficulty.L4, Difficulty.L5, Difficulty.L6) for seed in (7, 42, 105))
+        suite = build_suite(plans)
+        self.assertEqual(len(suite.cases), 9)
+        self.assertEqual(suite.sha256, build_suite(reversed(plans)).sha256)
+        self.assertEqual({dict(case.public_task.inputs)['failed_checks'] for case in suite.cases
+                          if case.request.difficulty is Difficulty.L6}, {0, 1})
+        with self.assertRaises(BenchmarkError):
+            self.case(Family.ISSUE_TRIAGE, Difficulty.L6)
+        for case in suite.cases:
+            self.assertEqual(run_reference(case).verdict, Verdict.PASS)
+            self.assertEqual(case.evaluate(case.open_session()).verdict, Verdict.FAIL)
+
+    def test_advanced_review_calendar_and_failure_state_are_independently_verified(self):
+        case = self.case(Family.RELEASE_HANDOFF, Difficulty.L6, seed=7)
+        session = case.open_session()
+        with self.assertRaises(BenchmarkError):
+            session.apply('close_handoff', 'deferred')
+        for name, value in case._reference:
+            session.apply(name, value)
+        self.assertEqual(case.evaluate(session).verdict, Verdict.PASS)
+        slot = dict(case.public_task.inputs)['window_start'] + 2
+        session.apply('schedule_window', slot)
+        self.assertEqual(case.evaluate(session).verdict, Verdict.FAIL)
+        session.apply('record_checks', 0)
+        self.assertIsNone(session.observe()['reviewed'])
+        self.assertIsNone(session.observe()['reserved_start'])
+        self.assertIsNone(session.observe()['disposition'])
 
 
 if __name__ == "__main__":

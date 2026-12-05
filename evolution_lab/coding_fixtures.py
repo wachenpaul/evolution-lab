@@ -15,7 +15,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from .benchmarks import CaseRequest, Difficulty, Family
+from .benchmarks import CaseRequest, Difficulty, Family, REFERENCE_DIFFICULTIES
 from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdict, verify
 
 
@@ -123,7 +123,7 @@ def generate_coding_case(family: Family, difficulty: Difficulty, seed: int, spli
 def check_coding_references() -> dict:
     """Execute a fixed, finite synthetic pilot with the reviewed Python reference."""
     cases = tuple(generate_coding_case(family, level, seed, Split.TRAIN)
-                  for family in _INSTRUCTIONS for level in Difficulty for seed in (7, 42, 105))
+                  for family in _INSTRUCTIONS for level in REFERENCE_DIFFICULTIES for seed in (7, 42, 105))
     reference = Path(__file__).with_name('coding_reference.py').resolve()
     reference_sha256 = hashlib.sha256(reference.read_bytes()).hexdigest()
     verified = negative_rejected = unavailable = 0

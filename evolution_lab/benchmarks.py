@@ -38,6 +38,12 @@ class Difficulty(Enum):
     L1 = 1
     L2 = 2
     L3 = 3
+    L4 = 4
+    L5 = 5
+    L6 = 6
+
+
+REFERENCE_DIFFICULTIES = (Difficulty.L1, Difficulty.L2, Difficulty.L3)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +56,8 @@ class CaseRequest:
     def __post_init__(self) -> None:
         if not isinstance(self.family, Family) or not isinstance(self.difficulty, Difficulty):
             raise BenchmarkError("unknown family or difficulty")
+        if self.family is not Family.RELEASE_HANDOFF and self.difficulty not in REFERENCE_DIFFICULTIES:
+            raise BenchmarkError("the requested family has no advanced-tier fixture")
         if type(self.seed) is not int or not 0 <= self.seed < (1 << 64):
             raise BenchmarkError("seed must be an unsigned 64-bit integer")
         if not isinstance(self.split, Split):
@@ -275,6 +283,8 @@ def _calendar_booking(request: CaseRequest) -> BenchmarkCase:
 
 
 def _release_handoff(request: CaseRequest) -> BenchmarkCase:
+    if request.difficulty not in REFERENCE_DIFFICULTIES:
+        return _advanced_handoff(request)
     tier = request.difficulty.value
     version = f"1.{_variation(request, 'minor', 100)}.{_variation(request, 'patch', 1_000)}"
     title = "Improve local search"
@@ -310,6 +320,56 @@ def _release_handoff(request: CaseRequest) -> BenchmarkCase:
                       "Use mark_ready with true to complete the local handoff.", tuple(inputs))
     return _case(request, task, expected=expected, actions=tuple(actions), reference=tuple(reference),
                  initial={"source_issue_title": title})
+
+
+def _advanced_handoff(request: CaseRequest) -> BenchmarkCase:
+    issue = f"ISS-{_variation(request, 'issue', 1_000_000):06d}"
+    version = f"2.{_variation(request, 'version', 100_000)}"
+    component = "catalog" if _variation(request, "component", 2) else "navigation"
+    checks = 3 + _variation(request, "checks", 30)
+    note = f"{version} | {issue} | {component}"
+    expected: dict[str, Scalar] = {"source_issue": issue, "linked_issue": issue, "check_total": checks,
+                                   "release_note": note, "reviewed": True, "disposition": "ready"}
+    inputs: list[tuple[str, Scalar]] = [("issue", issue), ("version", version), ("component", component),
+                                       ("passed_checks", checks)]
+    actions = [_Action("link_issue", "linked_issue", str),
+               _Action("publish_summary", "release_note", str, requires=("linked_issue",)),
+               _Action("record_checks", "check_total", int, requires=("linked_issue",)),
+               _Action("request_review", "reviewed", bool, (True,), ("release_note", "check_total"))]
+    reference: list[tuple[str, Scalar]] = [("link_issue", issue), ("publish_summary", note),
+                                          ("record_checks", checks), ("request_review", True)]
+    instructions = ("Link the specified issue, publish a summary in the form 'version | issue | component', "
+                    "and record the passed check count. Then request a review with true. ")
+    requires = ("reviewed",)
+    if request.difficulty.value >= Difficulty.L5.value:
+        start = 8 + _variation(request, "window", 5)
+        choices = (start + 2, start + 4, start + 5)
+        inputs.extend((("window_start", start), ("window_end", start + 6),
+                       ("team_busy_hours", f"{start},{start + 3}"), ("room_busy_hours", str(start + 1))))
+        expected["reserved_start"] = choices[0]
+        actions.append(_Action("schedule_window", "reserved_start", int, choices, ("reviewed",)))
+        requires = ("reserved_start",)
+        instructions += ("For a ready handoff, schedule the earliest hour available to both calendars inside the "
+                         "window. The end hour is exclusive. ")
+    if request.difficulty is Difficulty.L6:
+        failed = request.seed % 2
+        incident = f"followup-{_variation(request, 'followup', 1_000_000):06d}"
+        inputs.extend((("failed_checks", failed), ("followup_key", incident)))
+        actions.append(_Action("record_incident", "incident", str, requires=("reviewed",)))
+        expected["incident"] = None
+        instructions += ("When checks fail, record the follow-up key, leave the schedule empty and close as deferred. "
+                         "When all checks pass, leave the incident empty. ")
+        if failed:
+            expected.update(disposition="deferred", reserved_start=None, incident=incident)
+            reference.append(("record_incident", incident))
+            requires = ("incident",)
+    if expected.get("reserved_start") is not None:
+        reference.append(("schedule_window", expected["reserved_start"]))
+    actions.append(_Action("close_handoff", "disposition", str, ("ready", "deferred"), requires))
+    reference.append(("close_handoff", expected["disposition"]))
+    task = PublicTask(instructions + "Close the remaining eligible handoff as ready.", tuple(inputs))
+    return _case(request, task, expected=expected, actions=tuple(actions), reference=tuple(reference),
+                 initial={"source_issue": issue})
 
 
 _GENERATORS = {

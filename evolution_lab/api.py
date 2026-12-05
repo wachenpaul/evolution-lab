@@ -457,7 +457,8 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
 
         return Page(items=[
             Record(id=family.value, label=family.value.replace('-', ' ').title(), kind='synthetic fixture',
-                   status='available', detail='Deterministic L1–L3 fixtures')
+                   status='available', detail=('L1–L6 pilot fixtures' if family is Family.RELEASE_HANDOFF
+                                               else 'Deterministic L1–L3 fixtures'))
             for family in Family
         ])
 

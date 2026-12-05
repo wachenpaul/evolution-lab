@@ -95,12 +95,12 @@ def _parser():
 
 
 def _reference_suite():
-    from .benchmarks import CaseRequest, Difficulty, Family, build_suite
+    from .benchmarks import CaseRequest, Family, REFERENCE_DIFFICULTIES, build_suite
     from .evaluation import Split
 
     return build_suite(
         CaseRequest(family, level, seed, Split.TRAIN)
-        for family in Family for level in Difficulty for seed in (7, 42, 105)
+        for family in Family for level in REFERENCE_DIFFICULTIES for seed in (7, 42, 105)
     )
 
 
