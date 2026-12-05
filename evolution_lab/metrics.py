@@ -1,4 +1,4 @@
-"""Measured request, GPU interval and verifier evidence for the operator API."""
+"""Measured request, GPU interval, hardware and verifier evidence for the operator API."""
 
 from __future__ import annotations
 
@@ -174,6 +174,59 @@ class VerificationMeasurement:
             raise MetricError('only released independent verification enters metric evidence')
 
 
+MAX_GPU_INDEX = 63
+MAX_HARDWARE_SAMPLES = 100_000
+_HARDWARE_BOUNDS = {
+    'utilization_mean_percent': 100, 'utilization_max_percent': 100,
+    'memory_used_max_mib': 2**24, 'memory_total_mib': 2**24,
+    'temperature_max_c': 200, 'power_mean_w': 10_000, 'power_max_w': 10_000,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class HardwareSummary:
+    """Point samples of the run's GPU, aggregated over one supervisor interval.
+
+    A field is ``None`` unless every point sample in the interval reported it.
+    Maxima are maxima of point samples, not device peaks.
+    """
+
+    run_id: str
+    summary_id: str
+    start_s: float
+    end_s: float
+    gpu_index: int
+    samples: int
+    utilization_mean_percent: float | None = None
+    utilization_max_percent: float | None = None
+    memory_used_max_mib: float | None = None
+    memory_total_mib: float | None = None
+    temperature_max_c: float | None = None
+    power_mean_w: float | None = None
+    power_max_w: float | None = None
+
+    def __post_init__(self):
+        _identifier(self.run_id, 'run ID')
+        _identifier(self.summary_id, 'hardware summary ID')
+        _number(self.start_s, 'hardware interval start')
+        _number(self.end_s, 'hardware interval end')
+        if self.end_s < self.start_s:
+            raise MetricError('hardware interval must not run backwards')
+        _integer(self.gpu_index, 'GPU index', maximum=MAX_GPU_INDEX)
+        _integer(self.samples, 'hardware sample count', minimum=1, maximum=MAX_HARDWARE_SAMPLES)
+        for name, maximum in _HARDWARE_BOUNDS.items():
+            value = getattr(self, name)
+            if value is not None:
+                _number(value, name.replace('_', ' '), maximum)
+        for mean, peak in (('utilization_mean_percent', 'utilization_max_percent'), ('power_mean_w', 'power_max_w')):
+            if (getattr(self, mean) is None) != (getattr(self, peak) is None) or (
+                    getattr(self, mean) is not None and getattr(self, mean) > getattr(self, peak)):
+                raise MetricError('hardware mean and maximum disagree')
+        if (self.memory_used_max_mib is not None and self.memory_total_mib is not None
+                and self.memory_used_max_mib > self.memory_total_mib):
+            raise MetricError('used GPU memory exceeds total GPU memory')
+
+
 @dataclass(frozen=True, slots=True)
 class MetricWindow:
     run_id: str
@@ -286,15 +339,46 @@ def _quantile(values, fraction):
     return values[math.ceil(fraction * len(values)) - 1] if values else None
 
 
+def _hardware_samples(window, summaries):
+    """Combine the point-sample summaries that ended inside the window."""
+    rows = sorted((row for row in summaries if window.start_s < row.end_s <= window.end_s), key=lambda row: row.end_s)
+
+    def present(field):
+        return [row for row in rows if getattr(row, field) is not None]
+
+    def weighted(field):
+        values = present(field)
+        total = sum(row.samples for row in values)
+        return math.fsum(getattr(row, field) * row.samples for row in values) / total if total else None
+
+    def peak(field):
+        values = present(field)
+        return max(getattr(row, field) for row in values) if values else None
+
+    latest = present('memory_total_mib')
+    return (
+        ('gpu_hardware_samples', sum(row.samples for row in rows) or None, 'samples'),
+        ('gpu_utilization_mean_percent', weighted('utilization_mean_percent'), '%'),
+        ('gpu_utilization_max_percent', peak('utilization_max_percent'), '%'),
+        ('gpu_memory_used_max_mib', peak('memory_used_max_mib'), 'MiB'),
+        ('gpu_memory_total_mib', latest[-1].memory_total_mib if latest else None, 'MiB'),
+        ('gpu_temperature_max_c', peak('temperature_max_c'), 'C'),
+        ('gpu_power_mean_w', weighted('power_mean_w'), 'W'),
+        ('gpu_power_max_w', peak('power_max_w'), 'W'),
+    )
+
+
 def project_window(window: MetricWindow, *, requests: tuple[RequestMeasurement, ...] = (),
                    gpu_intervals: tuple[GpuInterval, ...] = (),
-                   verifications: tuple[VerificationMeasurement, ...] = ()) -> tuple[MetricSample, ...]:
+                   verifications: tuple[VerificationMeasurement, ...] = (),
+                   hardware: tuple[HardwareSummary, ...] = ()) -> tuple[MetricSample, ...]:
     """Derive operator samples from explicit coverage and monotonic intervals."""
     if type(window) is not MetricWindow:
         raise MetricError('invalid metric window record')
     _check_records(requests, RequestMeasurement, 'request_id', window.run_id)
     _check_records(gpu_intervals, GpuInterval, 'interval_id', window.run_id)
     _check_records(verifications, VerificationMeasurement, 'evaluation_id', window.run_id)
+    _check_records(hardware, HardwareSummary, 'summary_id', window.run_id)
     samples = []
 
     def add(metric, value, unit, source):
@@ -343,6 +427,8 @@ def project_window(window: MetricWindow, *, requests: tuple[RequestMeasurement, 
     add('gpu_hours', gpu_hours, 'h', 'gpu_interval_evidence')
     add('verified_successes', successes, 'tasks', 'independent_verifier')
     add('verified_tasks_per_gpu_hour', _rate(successes, gpu_hours), 'tasks/GPU-h', 'verifier_and_gpu_intervals')
+    for metric, value, unit in _hardware_samples(window, hardware):
+        add(metric, value, unit, 'nvidia_smi_point_samples')
     return tuple(samples)
 
 
@@ -442,6 +528,9 @@ class MetricStore:
     def record_verification(self, evidence: VerificationMeasurement):
         self._record(evidence, VerificationMeasurement, 'verification', 'evaluation_id', 'verified_s')
 
+    def record_hardware(self, evidence: HardwareSummary):
+        self._record(evidence, HardwareSummary, 'hardware', 'summary_id', 'end_s')
+
     @staticmethod
     def _read_evidence(db, run_id, kind, decoder):
         return tuple(decoder(json.loads(row[0])) for row in db.execute(
@@ -462,7 +551,9 @@ class MetricStore:
             requests = self._read_evidence(db, window.run_id, 'request', _decode_request)
             intervals = self._read_evidence(db, window.run_id, 'gpu', lambda item: GpuInterval(**item))
             verifications = self._read_evidence(db, window.run_id, 'verification', _decode_verification)
-            samples = project_window(window, requests=requests, gpu_intervals=intervals, verifications=verifications)
+            hardware = self._read_evidence(db, window.run_id, 'hardware', lambda item: HardwareSummary(**item))
+            samples = project_window(window, requests=requests, gpu_intervals=intervals, verifications=verifications,
+                                     hardware=hardware)
             body = _encode({'metadata': metadata, 'samples': [asdict(sample) for sample in samples]})
             self._append(db, window.run_id, kind, record_id, window.end_s, body)
 

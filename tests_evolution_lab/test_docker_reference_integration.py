@@ -31,6 +31,7 @@ from evolution_lab.evidence import AssessmentPlan, ComparisonPolicy, EvidenceOut
 from evolution_lab.fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from evolution_lab.ledger_fixture import run_ledger_fixture
 from evolution_lab.local_provider import InferenceResult, ProviderStatus
+from evolution_lab.metrics import MetricStore
 from evolution_lab.mutation_reviews import MutationReviewStore, ReviewError
 from evolution_lab.provider_protocol import ChatResponse, FinishReason, TokenUsage, ToolCall
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
@@ -109,7 +110,15 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
             with self.subTest(family=family):
                 job = training_coding_job(family)
                 self.approved_run(family, image, job, job.candidate_sha256, 1)
-                self.execute('coding', family, image, '--family', family)
+                metrics = Path(self.archive_path) / f'{family}-metrics.db'
+                self.execute('coding', family, image, '--family', family, '--metrics-db', str(metrics),
+                             '--nvidia-smi', 'evolution-lab-missing-nvidia-smi')
+                samples = {sample.metric: (sample.value, sample.quality) for sample in MetricStore(metrics).samples(family)}
+                self.assertEqual(samples['verified_successes'], (1, 'observed'))
+                self.assertEqual(samples['gpu_seconds'][1], 'observed')
+                self.assertEqual(samples['gpu_utilization_mean_percent'], (None, 'unavailable'))
+                self.assertEqual([event.kind.value for event in self.archive.replay(family)],
+                                 ['run_started', 'job_started', 'artifact', 'job_finished', 'run_stopped'])
                 entry, = self.archive.artifacts(family)
                 _, data = self.archive.read_artifact(family, entry.id)
                 report = json.loads(data)
@@ -157,7 +166,10 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
         self.assertEqual(self.ledger.view('protected-coding')['active_or_unknown_jobs'], 0)
         self.assertEqual(self.archive.artifacts('protected-coding'), ())
         self.assertEqual(self.archive.replay_training('protected-coding'), ())
-        self.assertEqual(len(self.archive.trusted_replay('protected-coding')), 2)
+        protected = self.archive.trusted_replay('protected-coding')
+        self.assertEqual([item.event.kind.value for item in protected], ['job_started', 'artifact', 'job_failed'])
+        self.assertTrue(all(item.event.split is Split.LOCKED_HOLDOUT for item in protected))
+        self.assertEqual(self.archive.replay('protected-coding'), ())
 
     def test_snapshot_batch_runs_both_pinned_jobs_through_the_operator_command(self):
         image = self.build('snapshot-batch', prepare_image_context)

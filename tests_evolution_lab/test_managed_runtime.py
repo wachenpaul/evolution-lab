@@ -12,6 +12,8 @@ from evolution_lab.benchmarks import CaseRequest, Difficulty, Family, build_suit
 from evolution_lab.control import ControlLedger
 from evolution_lab.evaluation import Split
 from evolution_lab.managed_runtime import ManagedFixtureRuntime
+from evolution_lab.metrics import MetricStore
+from evolution_lab.publishers import NvidiaSmi
 
 
 ORIGIN = 'http://127.0.0.1:8765'
@@ -61,6 +63,25 @@ class ManagedRuntimeTests(unittest.TestCase):
         self.assertEqual([job['status'] for job in self.ledger.jobs('managed-run')],
                          ['CANCELLED', 'COMPLETED', 'COMPLETED'])
         self.assertEqual(len(self.archive.artifacts('managed-run')), 1)
+
+    def test_completed_run_publishes_verdicts_and_reservation_through_the_metrics_api(self):
+        store = MetricStore(Path(self.ledger.path).parent / 'metrics.db')
+        runtime = ManagedFixtureRuntime(self.ledger, 'metric-run', self.suite, parallelism=1, archive=self.archive,
+                                        metrics=store, gpu=NvidiaSmi('evolution-lab-missing-nvidia-smi'))
+        client = TestClient(create_app(self.ledger, token=TOKEN, runtime=runtime, activity_archive=self.archive,
+                                       metrics_store=store), base_url=ORIGIN)
+        self.runtime, self.client = runtime, client
+        self.assertEqual(self.command('start', run_id='metric-run').json()['state'], 'RUNNING')
+        for _ in range(8):
+            runtime.tick()
+        self.assertEqual(self.ledger.view('metric-run')['state'], 'COMPLETED')
+        items = client.get('/api/v1/runs/metric-run/metrics', headers=AUTH).json()['items']
+        metrics = {item['metric']: (item['value'], item['quality']) for item in items}
+        self.assertEqual(metrics['verified_successes'], (3, 'observed'))
+        self.assertEqual(metrics['gpu_seconds'][1], 'observed')
+        self.assertEqual(metrics['gpu_utilization_mean_percent'], (None, 'unavailable'))
+        kinds = [event.kind.value for event in self.archive.replay('metric-run')]
+        self.assertEqual((kinds[0], kinds[-1]), ('run_started', 'run_stopped'))
 
     def test_runtime_cannot_authorize_an_unrelated_ready_run(self):
         self.ledger.create('other', manifest={'mode': 'synthetic-fixtures'}, token_limit=1,

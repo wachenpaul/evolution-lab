@@ -15,6 +15,7 @@ from .coding_fixtures import CodingCase, generate_coding_case
 from .control import ControlLedger
 from .evaluation import Evaluation, Split, Verdict
 from .ledger_fixture import run_ledger_fixture
+from .publishers import RunTelemetry, publish_job_event
 from .run_manifest import SHA256, RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome
@@ -64,21 +65,25 @@ class CodingJobResult:
 
 def execute_coding_job(ledger: ControlLedger, run_id: str, manifest: RunManifest, job: CodingJob,
                        approval: FixtureHostApproval, backend: FixtureBackend, *,
-                       archive: ActivityArchive | None = None, cancellation: Event | None = None) -> CodingJobResult:
+                       archive: ActivityArchive | None = None, cancellation: Event | None = None,
+                       telemetry: RunTelemetry | None = None) -> CodingJobResult:
     if (type(manifest) is not RunManifest or type(job) is not CodingJob or type(approval) is not FixtureHostApproval
             or manifest.candidate_sha256 != job.candidate_sha256):
         raise ValueError('coding job requires a manifest pinned to this candidate')
     fixture = run_ledger_fixture(ledger, run_id, manifest, approval, backend, job.request, job_id=job.job_id,
                                  fingerprint=job.fingerprint(approval.image), wall_seconds=_WALL, steps=1,
-                                 cancellation=cancellation)
+                                 cancellation=cancellation, archive=archive, split=job.case.trusted_case.split)
     if not fixture.cleanup_confirmed:
         return CodingJobResult(CodingOutcome.RECOVERY_REQUIRED)
     if fixture.outcome is FixtureLifecycleOutcome.CANCELLED:
+        publish_job_event(archive, run_id, job.job_id, job.case.trusted_case.split, ActivityKind.JOB_CANCELLED)
         ledger.settle(run_id, job.job_id, outcome='CANCELLED', tokens=0, steps=1, cleanup_verified=True)
         return CodingJobResult(CodingOutcome.CANCELLED)
 
     evaluation = job.case.evaluate(fixture.output)
     good = evaluation.verdict is Verdict.PASS
+    if telemetry is not None:
+        telemetry.record_verification(job.job_id, job.case.trusted_case.split, evaluation.verdict)
     outcome = CodingOutcome.VERIFIED if good else CodingOutcome.FAILED
     if archive is not None:
         scope = {'job_id': job.job_id, 'split': job.case.trusted_case.split}

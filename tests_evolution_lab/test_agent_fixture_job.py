@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from evolution_lab.agent_fixture_job import AgentFixtureJob, execute_agent_fixture_job
-from evolution_lab.archive import ActivityArchive
+from evolution_lab.archive import ActivityArchive, ActivityKind
 from evolution_lab.benchmarks import CaseRequest, Difficulty, Family, generate_case
 from evolution_lab.control import ControlLedger
 from evolution_lab.evaluation import Split, Verdict
@@ -50,7 +50,15 @@ class AgentFixtureJobTests(unittest.TestCase):
         self.assertEqual((result.outcome, result.evaluation.verdict), (AgentOutcome.EVALUATED, Verdict.PASS))
         run = self.ledger.view('run')
         self.assertEqual((run['active_or_unknown_jobs'], run['tokens_used'], run['steps_used']), (0, 20, 3))
-        self.assertEqual(len(self.archive.replay('run')), 1)
+        events = self.archive.replay('run')
+        self.assertEqual([event.kind for event in events], [
+            ActivityKind.JOB_STARTED, ActivityKind.TURN_FINISHED, ActivityKind.TOOL_RESULT, ActivityKind.TURN_FINISHED,
+            ActivityKind.JOB_FINISHED])
+        self.assertEqual([(event.turn_id, event.step) for event in events[1:4]],
+                         [('turn-1', None), ('turn-1', 1), ('turn-2', None)])
+        bodies = b''.join(self.archive.read_blob(item.blob) for item in self.archive.trusted_replay('run') if item.blob)
+        self.assertNotIn(b'unpublished model text', bodies)
+        self.assertNotIn(assignee.encode(), bodies)
         self.assertEqual(self.archive.replay_training('run'), ())
 
     def test_disconnect_leaves_active_reservation_uncertain(self):
@@ -59,7 +67,8 @@ class AgentFixtureJobTests(unittest.TestCase):
         self.assertEqual(result.outcome, AgentOutcome.PROVIDER_FAILURE)
         self.assertEqual(self.ledger.view('run')['state'], 'RECOVERY_REQUIRED')
         self.assertEqual(self.ledger.view('run')['tokens_reserved'], 100)
-        self.assertEqual(self.archive.replay('run'), ())
+        self.assertEqual([event.kind for event in self.archive.replay('run')],
+                         [ActivityKind.JOB_STARTED, ActivityKind.TURN_FINISHED])
 
     def test_cancel_between_request_and_terminal_reply_discards_evaluation(self):
         self.prepare()

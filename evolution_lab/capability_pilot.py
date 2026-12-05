@@ -17,6 +17,7 @@ from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdi
 from .evidence import Trial, TrialKey
 from .fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from .ledger_fixture import run_ledger_fixture
+from .publishers import RunTelemetry, publish_job_event
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome
@@ -169,21 +170,25 @@ class CapabilityPilotResult:
 
 def execute_capability_pilot(ledger: ControlLedger, run_id: str, manifest: RunManifest, pilot: CapabilityPilot,
                              approval: FixtureHostApproval, backend: FixtureBackend, *,
-                             archive: ActivityArchive | None = None, cancellation: Event | None = None) -> CapabilityPilotResult:
+                             archive: ActivityArchive | None = None, cancellation: Event | None = None,
+                             telemetry: RunTelemetry | None = None) -> CapabilityPilotResult:
     if (type(pilot) is not CapabilityPilot or type(manifest) is not RunManifest or type(approval) is not FixtureHostApproval
             or manifest.candidate_sha256 != pilot.program.sha256):
         raise ValueError('capability pilot requires a manifest pinned to this program')
     fixture = run_ledger_fixture(ledger, run_id, manifest, approval, backend, pilot.request, job_id=pilot.job_id,
                                  fingerprint=pilot.fingerprint(approval.image), wall_seconds=_WALL_SECONDS,
-                                 steps=pilot.steps, cancellation=cancellation)
+                                 steps=pilot.steps, cancellation=cancellation, archive=archive)
     if not fixture.cleanup_confirmed:
         return CapabilityPilotResult(CapabilityPilotOutcome.RECOVERY_REQUIRED)
     if fixture.outcome is FixtureLifecycleOutcome.CANCELLED:
+        publish_job_event(archive, run_id, pilot.job_id, Split.TRAIN, ActivityKind.JOB_CANCELLED)
         ledger.settle(run_id, pilot.job_id, outcome='CANCELLED', tokens=0, steps=pilot.steps, cleanup_verified=True)
         return CapabilityPilotResult(CapabilityPilotOutcome.CANCELLED)
 
     evaluation = pilot.evaluate(fixture.output)
     outcome = CapabilityPilotOutcome.VERIFIED if evaluation.verdict is Verdict.PASS else CapabilityPilotOutcome.FAILED
+    if telemetry is not None:
+        telemetry.record_verification(pilot.job_id, Split.TRAIN, evaluation.verdict)
     report = _encoded({'schema_version': 1, 'kind': pilot.program.kind.value, 'capability': pilot.job_id,
                        'program_sha256': pilot.program.sha256, 'tests_sha256': pilot.tests_sha256,
                        'fixture_sha256': pilot.fingerprint(approval.image), 'image_id': approval.image.image_id,

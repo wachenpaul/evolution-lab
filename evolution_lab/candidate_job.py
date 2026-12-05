@@ -24,6 +24,7 @@ from .candidate_workspace import WorkspaceError, WorkspaceRoot
 from .control import ControlLedger
 from .evaluation import Split
 from .ledger_fixture import FixtureAdmissionError, run_ledger_fixture
+from .publishers import publish_job_event
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage, SandboxPlan
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome
@@ -202,7 +203,7 @@ def execute_candidate_job(ledger: ControlLedger, run_id: str, manifest: RunManif
     try:
         fixture = run_ledger_fixture(ledger, run_id, manifest, approval, backend, job.request, job_id=job.job_id,
                                      fingerprint=fingerprint, wall_seconds=job.wall_seconds, steps=1,
-                                     cancellation=cancellation, workspace=workspace.mount)
+                                     cancellation=cancellation, workspace=workspace.mount, archive=archive)
     except FixtureAdmissionError:
         workspaces.discard(workspace)
         raise
@@ -253,11 +254,16 @@ def execute_candidate_batch(ledger: ControlLedger, run_id: str, manifest: RunMan
             or manifest.benchmark_suite_sha256 != batch.fingerprint(approval.image)):
         raise ValueError('candidate batch must exactly match the reviewed parent, job, step and image pins')
 
+    for job in batch.jobs:
+        publish_job_event(archive, run_id, job.job_id, Split.TRAIN, ActivityKind.JOB_QUEUED)
+
     def work(job: CandidateJob) -> tuple[str, CandidateJobResult]:
         try:
             return job.job_id, execute_candidate_job(ledger, run_id, manifest, job, approval, backend, workspaces,
                                                      archive=archive, cancellation=cancellation, batch=batch)
         except FixtureAdmissionError:
+            publish_job_event(archive, run_id, job.job_id, Split.TRAIN, ActivityKind.JOB_CANCELLED,
+                              {'outcome': CandidateOutcome.ADMISSION_CLOSED.value})
             return job.job_id, CandidateJobResult(CandidateOutcome.ADMISSION_CLOSED)
 
     with ThreadPoolExecutor(max_workers=batch.slots, thread_name_prefix='candidate-worker') as pool:

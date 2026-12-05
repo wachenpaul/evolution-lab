@@ -13,6 +13,8 @@ from .benchmarks import BenchmarkSuite
 from .control import ControlError, ControlLedger, TERMINAL
 from .evaluation import Split
 from .fixture_runner import FixtureRunnerError, FixtureSupervisor, archive_fixture_completion
+from .metrics import MetricStore
+from .publishers import NvidiaSmi, RunTelemetry
 
 
 _LOG = logging.getLogger(__name__)
@@ -23,7 +25,8 @@ class ManagedFixtureRuntime:
     """Schedule only one pinned training fixture suite, after operator Start."""
 
     def __init__(self, ledger: ControlLedger, run_id: str, suite: BenchmarkSuite, *,
-                 parallelism: int = 2, archive: ActivityArchive | None = None, publication_sha256: str | None = None):
+                 parallelism: int = 2, archive: ActivityArchive | None = None, publication_sha256: str | None = None,
+                 metrics: MetricStore | None = None, gpu: NvidiaSmi | None = None):
         if type(suite) is not BenchmarkSuite or any(case.request.split is not Split.TRAIN for case in suite.cases):
             raise ValueError('managed fixture runs require a training-only reference suite')
         ActivityDraft(run_id, ActivityKind.RUN_STARTED)
@@ -31,6 +34,10 @@ class ManagedFixtureRuntime:
         self._run_id = run_id
         self._suite = suite
         self._archive = archive
+        self._metrics = metrics
+        self._gpu = gpu
+        self._telemetry: RunTelemetry | None = None
+        self._telemetry_done = False
         self._runner = FixtureSupervisor.prepare(ledger, run_id, suite, parallelism=parallelism,
                                                  job_wall_seconds=4, run_wall_seconds=60, publication_sha256=publication_sha256)
         view = ledger.view(run_id)
@@ -64,7 +71,12 @@ class ManagedFixtureRuntime:
         if self._archive is not None and before['state'] in _SESSION_STATES and not self._published_start:
             self._archive.append(ActivityDraft(self._run_id, ActivityKind.RUN_STARTED))
             self._published_start = True
+        if (self._metrics is not None and self._telemetry is None and not self._telemetry_done
+                and before['state'] in _SESSION_STATES):
+            self._telemetry = RunTelemetry(self._metrics, self._run_id, gpu=self._gpu).start()
         progress = self._runner.tick()
+        if self._telemetry is not None and progress.state in TERMINAL:
+            self._close_telemetry()
         if self._archive is not None and self._published_start and progress.state in TERMINAL and not self._published_end:
             summary = self._runner.training_summary()
             report = {'id': self._run_id, 'mode': 'synthetic-fixtures', 'state': progress.state,
@@ -72,6 +84,16 @@ class ManagedFixtureRuntime:
             archive_fixture_completion(self._archive, self._run_id, self._runner.results, report, suite=self._suite)
             self._published_end = True
         return progress
+
+    def _close_telemetry(self):
+        telemetry, self._telemetry = self._telemetry, None
+        if telemetry is None:
+            return
+        self._telemetry_done = True
+        for result in self._runner.results:
+            if result.evaluation is not None:
+                telemetry.record_verification(result.job_id, result.split, result.evaluation.verdict)
+        telemetry.close()
 
     def _shutdown(self):
         for _ in range(3):
@@ -108,6 +130,10 @@ class ManagedFixtureRuntime:
             self._shutdown()
         except Exception:
             _LOG.error('Managed fixture shutdown requires operator reconciliation')
+        try:
+            self._close_telemetry()
+        except Exception:
+            _LOG.error('Managed fixture telemetry could not be closed')
 
     @contextmanager
     def running(self):

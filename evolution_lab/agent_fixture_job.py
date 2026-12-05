@@ -12,6 +12,7 @@ from .benchmarks import BenchmarkCase
 from .control import ControlLedger, WorkerCancellation
 from .evaluation import Split, Verdict
 from .fixture_agent import AgentBudget, AgentObserver, AgentOutcome, AgentResult, FixtureProvider, evaluate_fixture
+from .publishers import ActivityObserver, Observers, RunTelemetry, publish_job_event
 from .run_manifest import RunManifest, SHA256
 
 
@@ -47,7 +48,7 @@ class AgentFixtureJob:
 def execute_agent_fixture_job(ledger: ControlLedger, run_id: str, manifest: RunManifest, job: AgentFixtureJob,
                               approval_sha256: str, provider: FixtureProvider, *, archive: ActivityArchive | None = None,
                               cancellation: Event | None = None, browser=None,
-                              observer: AgentObserver | None = None) -> AgentResult:
+                              observer: AgentObserver | None = None, telemetry: RunTelemetry | None = None) -> AgentResult:
     """Run one fixed tool broker after trusted host and provider preflight.
 
     The supervisor supplies the provider it verified against the manifest. The
@@ -70,6 +71,9 @@ def execute_agent_fixture_job(ledger: ControlLedger, run_id: str, manifest: RunM
     budget = job.budget
     ledger.reserve(run_id, job.job_id, tokens=budget.reported_token_limit,
                    steps=budget.max_turns + budget.max_tool_calls, wall_seconds=budget.wall_seconds)
+    publish_job_event(archive, run_id, job.job_id, Split.TRAIN, ActivityKind.JOB_STARTED)
+    observer = Observers(None if archive is None else ActivityObserver(archive, run_id, job.job_id, Split.TRAIN),
+                         None if telemetry is None else telemetry.observer(job.job_id), observer)
     try:
         if job.surface == 'browser':
             from .browser_agent import evaluate_browser_fixture
@@ -86,6 +90,8 @@ def execute_agent_fixture_job(ledger: ControlLedger, run_id: str, manifest: RunM
         return result
     if signal.is_set() or not ledger.worker_may_continue(run_id, job.job_id):
         result = replace(result, outcome=AgentOutcome.CANCELLED, evaluation=None)
+    if telemetry is not None and result.evaluation is not None and result.outcome is not AgentOutcome.CANCELLED:
+        telemetry.record_verification(job.job_id, Split.TRAIN, result.evaluation.verdict)
     if result.outcome is AgentOutcome.CANCELLED:
         status, event = 'CANCELLED', ActivityKind.JOB_CANCELLED
     elif result.evaluation is not None and result.evaluation.verdict is not Verdict.INVALID_OBSERVATION:

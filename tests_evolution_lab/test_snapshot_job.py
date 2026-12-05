@@ -130,6 +130,7 @@ class SnapshotJobTests(unittest.TestCase):
         self.assertEqual(result.outcome, SnapshotJobOutcome.CANCELLED)
         self.assertEqual(self.ledger.view('run')['state'], 'STOPPING')
         self.assertEqual(self.archive.artifacts('run'), ())
+        self.assertEqual([event.kind.value for event in self.archive.replay('run')], ['job_started', 'job_cancelled'])
 
     def test_batch_cannot_admit_queued_jobs_after_the_operator_stop(self):
         jobs = (self.job, replace(self.job, job_id='second-fixture'))
@@ -146,10 +147,13 @@ class SnapshotJobTests(unittest.TestCase):
                                    self.host, self.backend)
         self.ledger.command('run', command_id='stop', actor='operator', action='stop',
                             expected_revision=view['revision'], confirmed=True, reason='Stop queued work')
-        result = execute_snapshot_batch(self.ledger, 'run', manifest, batch, self.host, self.backend)
+        result = execute_snapshot_batch(self.ledger, 'run', manifest, batch, self.host, self.backend, archive=self.archive)
         self.assertEqual(result.outcomes, tuple((job.job_id, SnapshotJobOutcome.ADMISSION_CLOSED) for job in jobs))
         self.assertEqual(self.backend.calls, [])
         self.assertEqual(self.ledger.jobs('run'), [])
+        events = [(event.job_id, event.kind.value) for event in self.archive.replay('run')]
+        self.assertEqual(sorted(events), sorted([(job.job_id, kind) for job in jobs
+                                                 for kind in ('job_queued', 'job_cancelled')]))
 
 
 if __name__ == '__main__':

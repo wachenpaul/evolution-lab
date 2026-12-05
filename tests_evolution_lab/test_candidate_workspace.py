@@ -318,6 +318,9 @@ class CandidateJobTests(unittest.TestCase):
                           ('workspace-unchanged', CandidateOutcome.UNCHANGED)])
         self.assertEqual(result.outcome, CandidateOutcome.CAPTURED)
         self.assertEqual(os.listdir(self.workspaces.path), [])
+        for job in batch.jobs:
+            kinds = [event.kind.value for event in self.archive.replay('batch') if event.job_id == job.job_id]
+            self.assertEqual((kinds[:2], kinds[-1]), (['job_queued', 'job_started'], 'job_finished'))
         self.complete('batch')
 
         stopped = self.approved_run('stopped', batch, slots=batch.slots, steps=len(batch.jobs))

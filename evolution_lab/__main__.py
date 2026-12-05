@@ -16,10 +16,22 @@ from uuid import uuid4
 
 from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
 from .control import ControlError, ControlLedger
+from .publishers import publish_run_event
 
 
 def _write(value):
     print(json.dumps(value, sort_keys=True, allow_nan=False))
+
+
+def _telemetry_arguments(parser):
+    parser.add_argument('--nvidia-smi', default='nvidia-smi',
+                        help='nvidia-smi executable for GPU point samples; missing tools read as unavailable')
+    parser.add_argument('--gpu-index', type=int, default=0, help='index of the GPU this run reserves')
+
+
+def _gpu_sampler(args):
+    from .publishers import NvidiaSmi
+    return NvidiaSmi(args.nvidia_smi, gpu_index=args.gpu_index)
 
 
 def _parser():
@@ -32,6 +44,7 @@ def _parser():
     serve.add_argument('--control-origin', help='exact loopback development frontend origin')
     serve.add_argument('--web', type=Path, help='reviewed Vite dist directory')
     serve.add_argument('--metrics-db', type=Path, help='optional trusted metrics database')
+    _telemetry_arguments(serve)
     serve.add_argument('--archive-dir', type=Path, help='optional trusted activity directory')
     serve.add_argument('--review-db', type=Path, help='optional trusted mutation review database')
     serve.add_argument('--factory-db', type=Path, help='optional trusted benchmark factory database')
@@ -121,6 +134,8 @@ def _parser():
         execution.add_argument('--docker-bin', type=Path, default=Path('/usr/bin/docker'))
         execution.add_argument('--archive-dir', type=Path)
         execution.add_argument('--confirm-fixture', action='store_true')
+        execution.add_argument('--metrics-db', type=Path, help='optional trusted metrics database for this run')
+        _telemetry_arguments(execution)
         if mode == 'capability':
             execution.add_argument('--pilot', required=True)
         if mode == 'workspace batch':
@@ -268,7 +283,8 @@ def _serve(args):
             suite = load_approved_training_suite(options['factory_store'], args.training_suite,
                                                  args.training_suite_sha256).suite
         runtime = ManagedFixtureRuntime(ledger, args.reference_run, suite, archive=options.get('activity_archive'),
-                                        publication_sha256=args.training_suite_sha256)
+                                        publication_sha256=args.training_suite_sha256,
+                                        metrics=options.get('metrics_store'), gpu=_gpu_sampler(args))
         options['runtime'] = runtime
     app = create_app(ledger, **options)
     with runtime.running() if runtime is not None else nullcontext():
@@ -372,7 +388,22 @@ def _execute_approved_fixture(args):
         raise ValueError('Start the independently approved run bound to this image and fixture')
     backend = LocalDockerBackend(args.docker_bin, args.docker_config)
     archive = ActivityArchive(args.archive_dir) if args.archive_dir is not None else None
-    result = execute(ledger, args.run, pinned, job, approval, backend, archive=archive)
+    options = {'archive': archive}
+    telemetry = None
+    if args.metrics_db is not None:
+        from .metrics import MetricStore
+        from .publishers import RunTelemetry
+        telemetry = RunTelemetry(MetricStore(args.metrics_db), args.run, gpu=_gpu_sampler(args))
+        if args.command != 'execute-workspace-batch':
+            options['telemetry'] = telemetry
+    publish_run_event(archive, args.run, ActivityKind.RUN_STARTED)
+    if telemetry is not None:
+        telemetry.start()
+    try:
+        result = execute(ledger, args.run, pinned, job, approval, backend, **options)
+    finally:
+        if telemetry is not None:
+            telemetry.close()
     outcome = result.outcome.value
     successful = outcome in ('verified', 'captured', 'unchanged')
     if outcome != 'recovery_required':
@@ -393,6 +424,8 @@ def _execute_approved_fixture(args):
                 if changed['revision'] == run['revision']:
                     raise
     run = ledger.view(args.run)
+    if run['state'] in ('STOPPED', 'COMPLETED', 'FAILED'):
+        publish_run_event(archive, args.run, ActivityKind.RUN_STOPPED)
     report = {'run_id': args.run, 'outcome': outcome, 'state': run['state']}
     if args.command == 'execute-snapshot-batch':
         report['jobs'] = [{'id': identifier, 'outcome': status.value} for identifier, status in result.outcomes]
