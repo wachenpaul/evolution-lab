@@ -122,15 +122,20 @@ class CandidateBatchResult:
 
 def workspace_changes(parent: SnapshotArchive, child: SnapshotArchive) -> dict:
     """Paths added, removed and modified between two verified snapshots."""
-    before = {item.path: item.sha256 for item in parent.identity.files}
-    after = {item.path: item.sha256 for item in child.identity.files}
+    before = {item.path: (item.kind, item.sha256) for item in parent.identity.files}
+    after = {item.path: (item.kind, item.sha256) for item in child.identity.files}
     return {'added': sorted(after.keys() - before.keys()), 'removed': sorted(before.keys() - after.keys()),
             'modified': sorted(path for path in before.keys() & after.keys() if before[path] != after[path])}
 
 
 def workspace_diff(parent: SnapshotArchive, child: SnapshotArchive) -> bytes:
     """A bounded unified diff of the snapshots, with binary files summarized."""
-    before, after = dict(parent.files), dict(child.files)
+    def entries(snapshot: SnapshotArchive) -> dict:
+        found = dict(snapshot.files)
+        found.update((path, f'symbolic link -> {target}\n'.encode('utf-8')) for path, target in snapshot.links)
+        return found
+
+    before, after = entries(parent), entries(child)
     chunks = []
     size = 0
     for path in sorted(before.keys() | after.keys()):
@@ -159,13 +164,15 @@ def workspace_diff(parent: SnapshotArchive, child: SnapshotArchive) -> bytes:
 
 
 def _publish(archive: ActivityArchive, run_id: str, job: CandidateJob, outcome: CandidateOutcome,
-             child: SnapshotArchive | None, captured: bytes | None) -> None:
+             child: SnapshotArchive | None, captured: bytes | None, skipped: list[str] | None = None) -> None:
     scope = {'job_id': job.job_id, 'split': Split.TRAIN}
     report = {'schema_version': 1, 'job_id': job.job_id, 'outcome': outcome.value,
               'parent_sha256': job.parent.identity.sha256,
               'child_sha256': None if child is None else child.identity.sha256}
     if child is not None:
         report['changes'] = workspace_changes(job.parent, child)
+    if skipped:
+        report['skipped'] = skipped
     if outcome is CandidateOutcome.CAPTURED:
         archive.append(ActivityDraft(run_id, ActivityKind.ARTIFACT, **scope), payload=captured,
                        artifact=ArtifactInfo('candidate.tar', ArtifactKind.SNAPSHOT))
@@ -197,7 +204,8 @@ def execute_candidate_job(ledger: ControlLedger, run_id: str, manifest: RunManif
     fingerprint = batch.fingerprint(approval.image) if batch is not None else job.fingerprint(approval.image)
 
     try:
-        workspace = workspaces.prepare(job.job_id, job.parent.files)
+        workspace = workspaces.prepare(job.job_id, job.parent.files, links=job.parent.links,
+                                       executable=job.parent.executable)
     except WorkspaceError:
         return CandidateJobResult(CandidateOutcome.WORKSPACE_UNAVAILABLE, workspace_removed=False)
     try:
@@ -216,13 +224,14 @@ def execute_candidate_job(ledger: ControlLedger, run_id: str, manifest: RunManif
         return CandidateJobResult(CandidateOutcome.RECOVERY_REQUIRED, workspace_removed=False)
 
     child = captured = None
+    skipped: list[str] = []
     if fixture.outcome is FixtureLifecycleOutcome.CANCELLED:
         outcome = CandidateOutcome.CANCELLED
     elif fixture.outcome is not FixtureLifecycleOutcome.EXITED:
         outcome = CandidateOutcome.WORKER_FAILED
     else:
         try:
-            captured = workspaces.capture(workspace)
+            captured = workspaces.capture(workspace, skipped=skipped)
             child = read_snapshot_archive(captured)
         except (SnapshotError, WorkspaceError):
             outcome, captured, child = CandidateOutcome.INVALID_WORKSPACE, None, None
@@ -233,7 +242,7 @@ def execute_candidate_job(ledger: ControlLedger, run_id: str, manifest: RunManif
 
     if archive is not None:
         try:
-            _publish(archive, run_id, job, outcome, child, captured)
+            _publish(archive, run_id, job, outcome, child, captured, skipped)
         except (ArchiveError, ValueError):
             outcome = CandidateOutcome.ARCHIVE_ERROR
     status = ('CANCELLED' if outcome is CandidateOutcome.CANCELLED

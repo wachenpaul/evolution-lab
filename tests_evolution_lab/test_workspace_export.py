@@ -45,21 +45,24 @@ class WorkspaceExportTests(unittest.TestCase):
         self.assertEqual(snapshot.identity, identify(expected))
         self.assertNotIn(b'private fixture marker', first)
 
-    def test_symlinks_hardlinks_and_special_files_fail_closed(self):
+    def test_links_are_kept_as_text_hardlinks_as_files_and_special_files_skipped(self):
         external = self.workspace / 'external.txt'
         external.write_bytes(b'private fixture marker\n')
-        forbidden = self.agent / 'forbidden.txt'
-        for operation in (lambda: forbidden.symlink_to(external), lambda: os.link(external, forbidden),
-                          lambda: os.mkfifo(forbidden)):
-            with self.subTest(operation=operation):
-                operation()
-                try:
-                    with self.assertRaises(SnapshotError):
-                        self.capture()
-                finally:
-                    forbidden.unlink()
+        (self.agent / 'link').symlink_to(external)
+        os.link(external, self.agent / 'hard.txt')
+        os.mkfifo(self.agent / 'pipe')
+        (self.agent / 'run.sh').write_bytes(b'#!/bin/sh\n')
+        (self.agent / 'run.sh').chmod(0o755)
+        (self.agent / '.env').write_bytes(b'x')
+        skipped = []
+        snapshot = read_snapshot_archive(self.capture(skipped=skipped))
+        self.assertEqual(snapshot.links, (('agent/link', str(external)),))
+        self.assertEqual(dict(snapshot.files)['agent/hard.txt'], b'private fixture marker\n')
+        self.assertEqual(snapshot.executable, frozenset({'agent/run.sh'}))
+        self.assertIn('agent/.env', dict(snapshot.files))
+        self.assertEqual(skipped, ['agent/pipe: special file'])
 
-    def test_root_symlink_protected_paths_and_oversized_exports_are_rejected(self):
+    def test_root_symlink_and_oversized_exports_are_rejected(self):
         actual = self.workspace / 'real'
         self.agent.rename(actual)
         self.agent.symlink_to(actual)
@@ -71,9 +74,6 @@ class WorkspaceExportTests(unittest.TestCase):
         path.write_bytes(b'12')
         with self.assertRaises(SnapshotError):
             self.capture(limits=ExportLimits(file_bytes=1))
-        (self.agent / 'credentials').mkdir()
-        with self.assertRaises(SnapshotError):
-            self.capture()
 
     def test_mount_change_and_modified_content_are_rejected(self):
         path = self.agent / 'small.txt'
@@ -92,16 +92,14 @@ class WorkspaceExportTests(unittest.TestCase):
             with self.assertRaises(SnapshotError):
                 self.capture()
 
-    def test_portable_identity_rejects_case_collisions_and_limits_directory_entries(self):
-        (self.agent / 'unique.txt').write_bytes(b'')
+    def test_case_variants_are_kept_and_directory_entries_can_be_limited(self):
         (self.agent / 'Library').mkdir()
         (self.agent / 'library').mkdir()
-        with self.assertRaises(SnapshotError):
-            self.capture()
-        (self.agent / 'library').rmdir()
+        (self.agent / 'Library' / 'a').write_bytes(b'1')
+        (self.agent / 'library' / 'a').write_bytes(b'2')
+        self.assertEqual(len(read_snapshot_archive(self.capture()).files), 2)
         with self.assertRaises(SnapshotError):
             self.capture(limits=ExportLimits(entries=2))
-
 
 if __name__ == '__main__':
     unittest.main()

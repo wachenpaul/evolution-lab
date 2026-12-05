@@ -203,13 +203,16 @@ class WorkspaceRootTests(unittest.TestCase):
         self.assertTrue(root.discard(workspace))
         self.assertFalse((self.path / 'job').exists())
 
-    def test_capture_rejects_links_left_by_the_worker(self):
+    def test_capture_keeps_links_as_text_and_seeds_them_back(self):
         root = self.root()
         workspace = root.prepare('job', parent_snapshot().files)
         (self.path / 'job' / 'agent' / 'escape').symlink_to('/etc/hostname')
-        with self.assertRaises(ValueError):
-            root.capture(workspace)
+        child = read_snapshot_archive(root.capture(workspace))
+        self.assertEqual(child.links, (('agent/escape', '/etc/hostname'),))
         self.assertTrue(root.discard(workspace))
+        again = root.prepare('again', child.files, links=child.links)
+        self.assertEqual(os.readlink(self.path / 'again' / 'agent' / 'escape'), '/etc/hostname')
+        self.assertTrue(root.discard(again))
 
 
 class CandidateJobTests(unittest.TestCase):
@@ -272,7 +275,7 @@ class CandidateJobTests(unittest.TestCase):
 
     def test_classifies_unchanged_invalid_and_failed_workers(self):
         expected = {'unchanged': (CandidateOutcome.UNCHANGED, 'COMPLETED'),
-                    'symlink': (CandidateOutcome.INVALID_WORKSPACE, 'FAILED'),
+                    'symlink': (CandidateOutcome.CAPTURED, 'COMPLETED'),
                     'fail': (CandidateOutcome.WORKER_FAILED, 'FAILED')}
         for mode, (outcome, status) in expected.items():
             with self.subTest(mode=mode):
@@ -281,7 +284,7 @@ class CandidateJobTests(unittest.TestCase):
                 self.assertTrue(result.workspace_removed)
                 self.assertEqual(self.ledger.jobs(mode)[0]['status'], status)
                 names = {item.info.name for item in self.archive.artifacts(mode)}
-                self.assertNotIn('candidate.tar', names)
+                self.assertEqual('candidate.tar' in names, mode == 'symlink')
         self.assertEqual(os.listdir(self.workspaces.path), [])
 
     def test_uncertain_cleanup_keeps_the_workspace_and_reservation(self):

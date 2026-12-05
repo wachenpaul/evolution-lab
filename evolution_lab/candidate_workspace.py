@@ -160,12 +160,13 @@ class WorkspaceRoot:
         if self._euid == 0:
             os.fchown(fd, *self._owner)
 
-    def prepare(self, job_id: str, files: tuple[tuple[str, bytes], ...]) -> PreparedWorkspace:
-        """Create a fresh job directory holding exactly the parent's agent files."""
+    def prepare(self, job_id: str, files: tuple[tuple[str, bytes], ...], *, links: tuple[tuple[str, str], ...] = (),
+                executable: frozenset[str] = frozenset()) -> PreparedWorkspace:
+        """Create a fresh job directory holding exactly the parent's agent files and links."""
         if type(job_id) is not str or _JOB_NAME.fullmatch(job_id) is None:
             raise WorkspaceError('invalid workspace job name')
         try:
-            parent = identify(files)
+            parent = identify(files, links=links, executable=executable)
         except SnapshotError:
             raise WorkspaceError('parent snapshot files are invalid') from None
         with self._lock:
@@ -183,7 +184,7 @@ class WorkspaceRoot:
             except OSError:
                 raise WorkspaceError('job workspace cannot be opened') from None
         try:
-            self._seed(job_fd, files)
+            self._seed(job_fd, files, links, executable)
         except BaseException:
             os.close(job_fd)
             self.discard_name(job_id)
@@ -191,10 +192,12 @@ class WorkspaceRoot:
         return PreparedWorkspace(job_id, WorkspaceMount(f'{self.path}/{job_id}', self.worker_user),
                                  parent.sha256, job_fd)
 
-    def _seed(self, job_fd: int, files: tuple[tuple[str, bytes], ...]) -> None:
+    def _seed(self, job_fd: int, files: tuple[tuple[str, bytes], ...], links: tuple[tuple[str, str], ...],
+              executable: frozenset[str]) -> None:
         directories = {'': job_fd}
+        entries = [(path, body, None) for path, body in files] + [(path, None, target) for path, target in links]
         try:
-            for path, body in sorted(files):
+            for path, body, target in sorted(entries, key=lambda item: item[0]):
                 parts = path.split('/')
                 for depth in range(1, len(parts)):
                     name = '/'.join(parts[:depth])
@@ -204,12 +207,20 @@ class WorkspaceRoot:
                         directories[name] = os.open(parts[depth - 1], _DIRECTORY, dir_fd=parent)
                         self._chown(directories[name])
                 parent = directories['/'.join(parts[:-1])]
+                if target is not None:
+                    # The link is created, never followed by the supervisor.
+                    os.symlink(target, parts[-1], dir_fd=parent)
+                    if self._euid == 0:
+                        os.chown(parts[-1], *self._owner, dir_fd=parent, follow_symlinks=False)
+                    continue
+                mode = 0o755 if path in executable else 0o644
                 fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
-                             0o644, dir_fd=parent)
+                             mode, dir_fd=parent)
                 try:
                     view = memoryview(body)
                     while view:
                         view = view[os.write(fd, view):]
+                    os.fchmod(fd, mode)
                     self._chown(fd)
                 finally:
                     os.close(fd)
@@ -221,7 +232,7 @@ class WorkspaceRoot:
                 if name:
                     os.close(fd)
 
-    def capture(self, workspace: PreparedWorkspace) -> bytes:
+    def capture(self, workspace: PreparedWorkspace, *, skipped: list[str] | None = None) -> bytes:
         """Capture agent/ as canonical USTAR. Call only after verified worker removal."""
         if type(workspace) is not PreparedWorkspace:
             raise WorkspaceError('typed prepared workspace required')
@@ -235,7 +246,7 @@ class WorkspaceRoot:
                 raise WorkspaceError('job workspace disappeared before capture') from None
             if (named.st_dev, named.st_ino) != (pinned.st_dev, pinned.st_ino):
                 raise WorkspaceError('job workspace was replaced before capture')
-        return capture_workspace(workspace.descriptor, limits=self._limits)
+        return capture_workspace(workspace.descriptor, limits=self._limits, skipped=skipped)
 
     def discard(self, workspace: PreparedWorkspace) -> bool:
         """Remove a job directory. Call only after verified worker removal."""

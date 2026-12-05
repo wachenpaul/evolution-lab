@@ -73,12 +73,24 @@ class SnapshotArchiveTests(unittest.TestCase):
     def test_rejects_protected_paths_traversal_and_collisions(self):
         for entries in (
             [("agent/../escape.py", b"")], [("kernel/config.py", b"")],
-            [("/agent/example.py", b"")], [("agent/.git/config.py", b"")],
-            [("agent/Script.py", b""), ("agent/script.py", b"")],
+            [("/agent/example.py", b"")],
             [("agent/file.py", b""), ("agent/file.py/child.py", b"")],
         ):
             with self.subTest(entries=entries), self.assertRaises(SnapshotError):
                 read_snapshot_archive(archive(entries))
+
+    def test_any_name_links_and_executables_round_trip(self):
+        from evolution_lab.snapshot_archive import write_snapshot_archive
+        files = (("agent/.env", b"x"), ("agent/Dockerfile", b"FROM x\n"), ("agent/ä ü/COM1", b""),
+                 ("agent/run.sh", b"#!/bin/sh\n"), ("agent/" + "n" * 200, b"long"))
+        links = (("agent/link", "/etc/passwd"), ("agent/rel", "run.sh"))
+        data = write_snapshot_archive(files, links=links, executable=frozenset({"agent/run.sh"}))
+        snapshot = read_snapshot_archive(data)
+        self.assertEqual(snapshot.files, tuple(sorted(files)))
+        self.assertEqual(snapshot.links, tuple(sorted(links)))
+        self.assertEqual(snapshot.executable, frozenset({"agent/run.sh"}))
+        kinds = {item.path: item.kind for item in snapshot.identity.files}
+        self.assertEqual((kinds["agent/link"], kinds["agent/run.sh"], kinds["agent/.env"]), ("link", "executable", "file"))
 
     def test_rejects_bad_checksum_invalid_size_or_truncated_body(self):
         for data in (

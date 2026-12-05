@@ -1,23 +1,24 @@
-"""Read an artifact-only USTAR export without materializing it on a filesystem.
+"""Read an artifact-only tar export without materializing it on a filesystem.
 
-A trusted supervisor captures the bounded bytes after it has verified process
-exit. The sender lists regular files explicitly using their portable ``agent/``
-paths. It must reject links and special files at source and must never follow
-them during capture. Source provenance cannot be inferred from archive bytes.
+A trusted supervisor captures the bytes after it has verified process exit.
+The archive lists regular files and symbolic links below ``agent/``. Links are
+recorded as target text and are never resolved here. Source provenance cannot
+be inferred from archive bytes.
 
-The contract accepts POSIX USTAR regular entries, zero file padding, two zero
-end blocks and optional zero padding to the standard 10 KiB tar record size.
-Directory entries, compression and extension records are outside this contract.
-Paths must fit the USTAR name and prefix fields. The returned snapshot contains
-exact file bytes and a canonical identity.
+The contract is the canonical POSIX encoding that ``write_snapshot_archive``
+produces: USTAR headers, PAX extended headers only for names or link targets
+that USTAR cannot hold, zero file padding, two zero end blocks and optional
+zero padding to the standard 10 KiB tar record size. The reader parses in
+memory and accepts an archive only if re-encoding its entries reproduces it
+byte for byte, so directory entries, compression and every other extension
+are rejected. The returned snapshot contains exact file bytes, link targets,
+executable marks and a canonical identity.
 """
 
 from __future__ import annotations
 
-import re
 import tarfile
-from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 
 from .snapshot import SnapshotError, SnapshotIdentity, identify
@@ -25,94 +26,85 @@ from .snapshot import SnapshotError, SnapshotIdentity, identify
 
 _BLOCK_SIZE = tarfile.BLOCKSIZE
 _END_SIZE = 2 * _BLOCK_SIZE
-_ZERO_BLOCK = bytes(_BLOCK_SIZE)
-_OCTAL_FIELD = re.compile(rb" *[0-7]+[ \x00]*")
-_NUMERIC_FIELDS = ((100, 108), (108, 116), (116, 124), (124, 136), (136, 148), (148, 156))
-
+_FILE_MODE = 0o644
+_EXECUTABLE_MODE = 0o755
+_LINK_MODE = 0o777
 
 
 @dataclass(frozen=True, slots=True)
 class SnapshotArchive:
     identity: SnapshotIdentity
     files: tuple[tuple[str, bytes], ...]
+    links: tuple[tuple[str, str], ...] = ()
+    executable: frozenset[str] = field(default_factory=frozenset)
 
 
-def write_snapshot_archive(files: tuple[tuple[str, bytes], ...]) -> bytes:
-    """Encode a canonical USTAR from bounded, already captured file bytes."""
-    if type(files) is not tuple:
-        raise SnapshotError('expected immutable snapshot files')
-    identify(files)
-    contents = BytesIO()
-    with tarfile.open(fileobj=contents, mode='w', format=tarfile.USTAR_FORMAT) as archive:
-        for path, body in sorted(files):
-            member = tarfile.TarInfo(path)
-            member.size = len(body)
-            try:
-                archive.addfile(member, BytesIO(body))
-            except ValueError:
-                raise SnapshotError('snapshot path exceeds the USTAR header limits') from None
-    return contents.getvalue()
+def _encode(members: list[tuple[str, bytes | None, str | None]], executable: frozenset[str]) -> bytes:
+    # Plain USTAR when every name and target fits, so older exports stay byte-identical; PAX otherwise.
+    for format, encoding in ((tarfile.USTAR_FORMAT, 'ascii'), (tarfile.PAX_FORMAT, 'utf-8')):
+        contents = BytesIO()
+        try:
+            with tarfile.open(fileobj=contents, mode='w', format=format, encoding=encoding) as archive:
+                for path, body, target in members:
+                    member = tarfile.TarInfo(path)
+                    if target is None:
+                        member.size = len(body)
+                        member.mode = _EXECUTABLE_MODE if path in executable else _FILE_MODE
+                        archive.addfile(member, BytesIO(body))
+                    else:
+                        member.type = tarfile.SYMTYPE
+                        member.linkname = target
+                        member.mode = _LINK_MODE
+                        archive.addfile(member)
+        except (ValueError, UnicodeError):
+            continue
+        return contents.getvalue()
+    raise SnapshotError('snapshot entries cannot be encoded')
 
 
-def _read_header(header: bytes) -> tarfile.TarInfo:
-    if header[257:265] != tarfile.POSIX_MAGIC or header[156:157] != tarfile.REGTYPE:
-        raise SnapshotError("expected a regular POSIX USTAR file entry")
-    if (not header.isascii() or any(header[157:257]) or any(header[500:])
-        or b"\x00" in header[:100].rstrip(b"\x00")
-        or b"\x00" in header[345:500].rstrip(b"\x00")
-        or any(not _OCTAL_FIELD.fullmatch(header[start:end]) for start, end in _NUMERIC_FIELDS)
-        or any(byte not in b"0 \x00" for byte in header[329:345])
-    ):
-        raise SnapshotError("invalid or unsupported USTAR header fields")
-    try:
-        member = tarfile.TarInfo.frombuf(header, encoding="ascii", errors="strict")
-    except tarfile.HeaderError as exc:
-        raise SnapshotError("invalid USTAR header or checksum") from exc
-    return member
-
-
-def _read_files(archive: bytes, max_file_bytes: int | None) -> Iterator[tuple[str, bytes]]:
-    view = memoryview(archive)
-    offset = 0
-    while offset < len(archive):
-        body_start = offset + _BLOCK_SIZE
-        header = archive[offset:body_start]
-        if header == _ZERO_BLOCK:
-            end = offset + _END_SIZE
-            record_end = end + (-end % tarfile.RECORDSIZE)
-            if len(archive) not in (end, record_end) or any(view[offset:]):
-                raise SnapshotError("invalid USTAR end blocks or trailing data")
-            return
-
-        member = _read_header(header)
-        if max_file_bytes is not None and member.size > max_file_bytes:
-            raise SnapshotError("oversized USTAR file body")
-        body_end = body_start + member.size
-        next_header = body_end + (-body_end % _BLOCK_SIZE)
-        if next_header > len(archive) or any(view[body_end:next_header]):
-            raise SnapshotError("truncated USTAR file body or invalid padding")
-        yield member.name, archive[body_start:body_end]
-        offset = next_header
-    raise SnapshotError("missing USTAR end blocks")
+def write_snapshot_archive(files: tuple[tuple[str, bytes], ...], *, links: tuple[tuple[str, str], ...] = (),
+                           executable: frozenset[str] = frozenset()) -> bytes:
+    """Encode a canonical tar from already captured file bytes and link targets."""
+    if type(files) is not tuple or type(links) is not tuple:
+        raise SnapshotError('expected immutable snapshot entries')
+    identify(files, links=links, executable=executable)
+    members = [(path, body, None) for path, body in files] + [(path, None, target) for path, target in links]
+    return _encode(sorted(members, key=lambda item: item[0]), frozenset(executable))
 
 
 def read_snapshot_archive(archive: bytes, *, max_files: int | None = None,
                           max_file_bytes: int | None = None,
                           max_total_bytes: int | None = None) -> SnapshotArchive:
     """Return a validated snapshot or reject the entire export. Caps are optional."""
-    if type(archive) is not bytes or len(archive) < _END_SIZE:
-        raise SnapshotError("invalid or oversized USTAR archive")
-    if len(archive) % _BLOCK_SIZE:
-        raise SnapshotError("USTAR archive must contain whole blocks")
-
-    files = []
-
-    def collect() -> Iterator[tuple[str, bytes]]:
-        for item in _read_files(archive, max_file_bytes):
-            files.append(item)
-            yield item
-
-    identity = identify(collect(), max_files=max_files, max_file_bytes=max_file_bytes,
-                        max_total_bytes=max_total_bytes)
+    if type(archive) is not bytes or len(archive) < _END_SIZE or len(archive) % _BLOCK_SIZE:
+        raise SnapshotError('invalid tar archive length')
+    files, links, executable, order = [], [], set(), []
+    try:
+        with tarfile.open(fileobj=BytesIO(archive), mode='r:', encoding='utf-8', errors='strict') as reader:
+            for member in reader:
+                if member.isreg():
+                    if max_file_bytes is not None and member.size > max_file_bytes:
+                        raise SnapshotError('oversized tar file body')
+                    if member.mode == _EXECUTABLE_MODE:
+                        executable.add(member.name)
+                    files.append((member.name, reader.extractfile(member).read()))
+                    order.append((member.name, files[-1][1], None))
+                elif member.issym():
+                    links.append((member.name, member.linkname))
+                    order.append((member.name, None, member.linkname))
+                else:
+                    raise SnapshotError('snapshot holds only regular files and symbolic links')
+            content_end = reader.offset
+    except (tarfile.TarError, UnicodeError, EOFError, OSError):
+        raise SnapshotError('invalid tar archive') from None
+    identity = identify(files, links=links, executable=executable, max_files=max_files,
+                        max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes)
     files.sort()
-    return SnapshotArchive(identity, tuple(files))
+    links.sort()
+    snapshot = SnapshotArchive(identity, tuple(files), tuple(links), frozenset(executable))
+    # Entry order is free; every other byte must match the canonical encoding.
+    canonical = _encode(order, snapshot.executable)
+    if (len(archive) < content_end + _END_SIZE or not canonical.startswith(archive)
+            or any(canonical[len(archive):])):
+        raise SnapshotError('tar archive is not in canonical snapshot form')
+    return snapshot

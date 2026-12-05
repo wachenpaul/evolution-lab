@@ -31,7 +31,7 @@ On that same authorized host run `python -m evolution_lab execute-snapshot-fixtu
 
 ## Workspace export after cleanup
 
-The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after confirming that the workspace is quiescent and its descriptor is bound to the approved fixture. The exporter walks only `agent/` using pinned directory and file descriptors. It rejects symlinks, hardlinks, special files, case collisions, mount crossings, unstable files, and depth, count or byte overruns. It emits canonical USTAR bytes for independent inspection via `read_snapshot_archive()`. The capture does not itself verify candidate process cleanup; the candidate scheduler below enforces that precondition.
+The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after confirming that the workspace is quiescent and its descriptor is bound to the approved fixture. The exporter walks only `agent/` using pinned directory and file descriptors. It records symbolic links as target text without following them, reads hard-linked files as ordinary files, keeps the executable bit, and skips and reports special files and names that are not UTF-8. It rejects mount crossings, unstable files, and depth, count or byte overruns. It emits a canonical tar for independent inspection via `read_snapshot_archive()`. The capture does not itself verify candidate process cleanup; the candidate scheduler below enforces that precondition.
 
 ## Candidate workspaces
 
@@ -67,7 +67,7 @@ python -m evolution_lab execute-workspace-batch --db results/control.db --run RU
     --docker-config EMPTY_CONFIG --archive-dir results/activity --workspace-root /srv/evolution-lab/workspaces --confirm-fixture
 ```
 
-Create the tmpfs as the user that will run the supervisor, or `chown` it to that user afterwards. `python -m unittest discover -s tests_evolution_lab -p test_candidate_workspace.py -v` covers the policy, root checks, capture and every outcome with a simulated daemon. With `EVOLUTION_LAB_CHECK_DOCKER=1` and root privileges, `test_candidate_workspace_docker.py` mounts a 32 MiB tmpfs and runs the reference worker in real containers. These checks cover parallel capture through the operator command, rejection of planted links, worker failure, and the fact that container exit ends the straggler before capture.
+Create the tmpfs as the user that will run the supervisor, or `chown` it to that user afterwards. `python -m unittest discover -s tests_evolution_lab -p test_candidate_workspace.py -v` covers the policy, root checks, capture and every outcome with a simulated daemon. With `EVOLUTION_LAB_CHECK_DOCKER=1` and root privileges, `test_candidate_workspace_docker.py` mounts a 32 MiB tmpfs and runs the reference worker in real containers. These checks cover parallel capture through the operator command, capture of a planted link as link text, worker failure, and the fact that container exit ends the straggler before capture.
 
 ## Docker software release checks
 

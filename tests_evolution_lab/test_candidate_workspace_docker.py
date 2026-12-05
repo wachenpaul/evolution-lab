@@ -76,12 +76,12 @@ class CandidateWorkspaceDockerTests(unittest.TestCase):
         self.assertEqual({item.snapshot_sha256 for item in snapshots}, {CHILD_SHA256})
         self.assertEqual(os.listdir(workspaces.path), [])
 
-    def test_container_exit_ends_stragglers_and_links_are_rejected(self):
+    def test_container_exit_ends_stragglers_and_links_are_kept(self):
         image = self.build('workspace', prepare_image_context)
         workspaces = self.mount_workspace_root()
         slow = SlowRemoval(self.docker, self.config)
         for mode, backend, expected in (('edit', slow, CandidateOutcome.CAPTURED),
-                                        ('symlink', self.backend, CandidateOutcome.INVALID_WORKSPACE),
+                                        ('symlink', self.backend, CandidateOutcome.CAPTURED),
                                         ('fail', self.backend, CandidateOutcome.WORKER_FAILED)):
             with self.subTest(mode=mode):
                 job = reference_job(mode)

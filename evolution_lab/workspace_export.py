@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import os
 import stat
 
-from .snapshot import SnapshotError, _portable_agent_path
+from .snapshot import SnapshotError, storable_name
 from .snapshot_archive import write_snapshot_archive
 
 
@@ -71,44 +71,70 @@ def _read_file(reference: int, info: os.stat_result) -> bytes:
     return bytes(content)
 
 
-def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits()) -> bytes:
-    """Capture regular files from an explicit agent/ tree without resolving links."""
-    if type(workspace_fd) is not int or workspace_fd < 0 or type(limits) is not ExportLimits or not hasattr(os, 'O_PATH'):
+def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(),
+                      skipped: list[str] | None = None) -> bytes:
+    """Capture files and links from an explicit agent/ tree without resolving links.
+
+    Regular files are read whatever their link count; links are recorded as
+    target text. Entries a snapshot cannot hold (special files, names or link
+    targets that are not UTF-8) are left out and listed in ``skipped``.
+    """
+    if (type(workspace_fd) is not int or workspace_fd < 0 or type(limits) is not ExportLimits
+            or not hasattr(os, 'O_PATH') or (skipped is not None and type(skipped) is not list)):
         raise SnapshotError('workspace export requires a trusted Linux directory descriptor and typed limits')
     reference_flags = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     files = []
-    paths = set()
+    links = []
+    executable = set()
     entries = total = 0
 
-    def walk(reference: int, relative: str, depth: int) -> None:
+    def skip(relative: str, reason: str) -> None:
+        if skipped is not None:
+            skipped.append(f"{relative.encode('utf-8', 'backslashreplace').decode('utf-8')}: {reason}")
+
+    def walk(reference: int, relative: str, depth: int, directory: int | None, name: str | None) -> None:
         nonlocal entries, total
         entries += 1
         if (limits.entries is not None and entries > limits.entries) or depth > 24 or _mount_id(reference) != root_mount:
             raise SnapshotError('snapshot exceeds tree limits or crosses a mount boundary')
-        folded = relative.casefold()
-        if folded in paths:
-            raise SnapshotError('snapshot has a case-insensitive path collision')
-        paths.add(folded)
         initial = os.fstat(reference)
         if stat.S_ISDIR(initial.st_mode):
-            _portable_agent_path(relative, file=False)
-            with _owned_fd(os.open('.', directory_flags, dir_fd=reference)) as directory:
-                with os.scandir(directory) as children:
+            with _owned_fd(os.open('.', directory_flags, dir_fd=reference)) as opened:
+                with os.scandir(opened) as children:
                     for child in children:
-                        with _owned_fd(os.open(child.name, reference_flags, dir_fd=directory)) as item:
-                            walk(item, f'{relative}/{child.name}', depth + 1)
+                        path = f'{relative}/{child.name}'
+                        if not storable_name(child.name):
+                            skip(path, 'name is not UTF-8')
+                            continue
+                        with _owned_fd(os.open(child.name, reference_flags, dir_fd=opened)) as item:
+                            walk(item, path, depth + 1, opened, child.name)
             if _signature(os.fstat(reference)) != _signature(initial):
                 raise SnapshotError('snapshot directory changed during capture')
             return
-        if relative == 'agent' or not stat.S_ISREG(initial.st_mode) or initial.st_nlink != 1:
-            raise SnapshotError('snapshot accepts only single-link regular files below agent/')
-        _portable_agent_path(relative)
+        if relative == 'agent':
+            raise SnapshotError('agent/ must be a directory')
+        if stat.S_ISLNK(initial.st_mode):
+            target = os.readlink(name, dir_fd=directory)
+            if _signature(os.stat(name, dir_fd=directory, follow_symlinks=False)) != _signature(initial):
+                raise SnapshotError('snapshot link changed during capture')
+            try:
+                target.encode('utf-8')
+            except UnicodeEncodeError:
+                skip(relative, 'link target is not UTF-8')
+                return
+            links.append((relative, target))
+            return
+        if not stat.S_ISREG(initial.st_mode):
+            skip(relative, 'special file')
+            return
         if ((limits.files is not None and len(files) >= limits.files)
                 or (limits.file_bytes is not None and initial.st_size > limits.file_bytes)
                 or (limits.total_bytes is not None and initial.st_size > limits.total_bytes - total)):
             raise SnapshotError('snapshot exceeds file or byte limits')
         files.append((relative, _read_file(reference, initial)))
+        if initial.st_mode & stat.S_IXUSR:
+            executable.add(relative)
         total += initial.st_size
 
     try:
@@ -116,7 +142,7 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
             raise SnapshotError('workspace descriptor must be a directory')
         root_mount = _mount_id(workspace_fd)
         with _owned_fd(os.open('agent', reference_flags, dir_fd=workspace_fd)) as root:
-            walk(root, 'agent', 0)
-        return write_snapshot_archive(tuple(files))
+            walk(root, 'agent', 0, workspace_fd, 'agent')
+        return write_snapshot_archive(tuple(files), links=tuple(links), executable=frozenset(executable))
     except OSError:
         raise SnapshotError('workspace could not be captured safely') from None
