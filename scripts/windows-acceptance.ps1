@@ -39,8 +39,32 @@ $RepoUrl = "https://github.com/wachenpaul/evolution-lab.git"
 # which the coding image tests copy into their scratch images.
 $BaseImage = "debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2"
 $Wsl = Join-Path $env:SystemRoot "System32\wsl.exe"
-$DockerDesktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
-$Docker = Join-Path $env:ProgramFiles "Docker\Docker\resources\bin\docker.exe"
+function Find-DockerDesktopDir {
+    # Docker Desktop can be installed outside Program Files (installer --installation-dir, older setups).
+    $Candidates = @((Join-Path $env:ProgramFiles "Docker\Docker"))
+    foreach ($Root in @("HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                        "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")) {
+        Get-ChildItem -LiteralPath $Root -ErrorAction SilentlyContinue | ForEach-Object {
+            $Entry = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue
+            if ($Entry.DisplayName -like "Docker Desktop*" -and $Entry.InstallLocation) { $Candidates += $Entry.InstallLocation }
+        }
+    }
+    $Cli = Get-Command docker.exe -ErrorAction SilentlyContinue
+    if ($Cli) { $Candidates += (Split-Path (Split-Path (Split-Path $Cli.Source))) }  # <dir>\resources\bin\docker.exe
+    if ($env:LOCALAPPDATA) { $Candidates += (Join-Path $env:LOCALAPPDATA "Programs\Docker\Docker") }
+    foreach ($Dir in $Candidates) {
+        if ($Dir -and (Test-Path -LiteralPath (Join-Path $Dir "Docker Desktop.exe") -PathType Leaf)) { return $Dir.TrimEnd("\") }
+    }
+    return (Join-Path $env:ProgramFiles "Docker\Docker")
+}
+
+function Set-DockerPaths {
+    $Dir = Find-DockerDesktopDir
+    $script:DockerDesktop = Join-Path $Dir "Docker Desktop.exe"
+    $script:Docker = Join-Path $Dir "resources\bin\docker.exe"
+}
+Set-DockerPaths
 $LinuxPath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/wsl/docker-desktop/cli-tools/usr/bin"
 
 function Fail([string] $Message) {
@@ -209,17 +233,29 @@ if (Set-MirroredNetworking) {
 }
 
 Step "Docker Desktop"
-if (-not (Test-Path -LiteralPath $DockerDesktop -PathType Leaf)) {
+if (Test-Path -LiteralPath $DockerDesktop -PathType Leaf) {
+    Write-Host "Found in $(Split-Path $DockerDesktop)."
+} else {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         Fail "Docker Desktop is not installed and winget is missing. Install Docker Desktop from docker.com, then run this script again."
     }
     Write-Host "Installing Docker Desktop with winget. Windows asks once for administrator approval."
     & winget install --exact --id Docker.DockerDesktop --source winget --accept-package-agreements --accept-source-agreements
+    $WingetCode = $LASTEXITCODE
+    Set-DockerPaths
     if (-not (Test-Path -LiteralPath $DockerDesktop -PathType Leaf)) {
-        Fail "the Docker Desktop installation did not finish (winget exit code $LASTEXITCODE)."
+        if ($WingetCode -eq -1978335189) {  # winget: installed already, no applicable update
+            Fail ("winget lists Docker Desktop as installed, but 'Docker Desktop.exe' was not found (looked in Program Files, " +
+                  "the uninstall registry and docker.exe on PATH). Tell us where it is installed, or remove the stale entry " +
+                  "with 'winget uninstall --id Docker.DockerDesktop' and run this script again.")
+        }
+        Fail "the Docker Desktop installation did not finish (winget exit code $WingetCode)."
     }
-    Pause-ForRestart ("Docker Desktop was installed. Sign out of Windows and back in (or restart), start Docker Desktop once " +
-                      "and accept its terms, then run this script again.")
+    Write-Host "Found in $(Split-Path $DockerDesktop)."
+    if ($WingetCode -ne -1978335189) {
+        Pause-ForRestart ("Docker Desktop was installed. Sign out of Windows and back in (or restart), start Docker Desktop once " +
+                          "and accept its terms, then run this script again.")
+    }
 }
 Start-DockerDesktop
 Write-Host ("Docker Engine " + (& $Docker version --format "{{.Server.Version}}" 2>$null))
