@@ -37,17 +37,27 @@ Check the catalog with `python -m evolution_lab.loop_tasks check` and list it wi
 
 ## First run on the target (WSL, Docker Desktop, Strata)
 
-```bash
-python -m evolution_lab.dgm_loop build-images
-sudo mkdir -p /srv/el-workspaces
-sudo mount -t tmpfs -o size=64g,noexec,nosuid,nodev,mode=0700 tmpfs /srv/el-workspaces
-sudo chown "$(id -u):$(id -g)" /srv/el-workspaces
-python -m evolution_lab.dgm_loop run --run-dir results/loop/first --workspaces /srv/el-workspaces \
-  --url http://127.0.0.1:PORT/v1 --model MODEL --generations 2 --workers 1 [--tasks ID,ID]
-python -m evolution_lab.dgm_loop review --run-dir results/loop/first
+After stage 1 (`scripts\windows-acceptance.ps1`), `scripts/wsl/loop.sh` runs everything as root in the `EvolutionLab` distribution. Runs live in `/opt/evolution-lab/loop-runs`, outside the checkout, so re-provisioning never removes them.
+
+```powershell
+wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh prepare
+wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh start first --generations 2 --workers 1 --tasks regex-engine,ledger-balance
+wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh ui
+wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh stop first
 ```
 
-`touch results/loop/first/STOP` stops the run; the same `run` command resumes it. For each job, `results/loop/RUN/nodes/NODE/` holds:
+- **`prepare`:**
+  - builds the agent and proxy images;
+  - mounts the `noexec,nosuid,nodev` workspace tmpfs at `/srv/el-workspaces`;
+  - lists the task catalog;
+  - checks that Strata answers on `127.0.0.1:8080` (`STRATA_PORT` changes the port).
+- **`start`:**
+  - takes the model from Strata's model list, or from `MODEL`;
+  - resumes an existing run of the same name.
+- **`ui`:** serves the management UI with the loop pages on `http://127.0.0.1:8765`.
+- **`stop`:** stops the run. The same `start` command resumes it.
+
+For each job, `/opt/evolution-lab/loop-runs/RUN/nodes/NODE/` holds:
 - the trusted round transcript (`transcript.jsonl`);
 - the agent's chat history and the container log;
 - the results.
