@@ -2,6 +2,28 @@
 
 P0 target verification and P1 runtime acceptance are open. This page records the evidence required on an authorized Windows/WSL2 target. Record the verified Git revision and keep raw host diagnostics and probe reports under the ignored `results/` directory. Only reviewed summaries belong in Git.
 
+## Windows acceptance, stage 1
+
+The trusted kernel is Linux code. On the Windows target it runs in a dedicated WSL2 distribution, and Docker Desktop provides the Docker Engine (owner decision in [DECISIONS](DECISIONS.md)). From the repository on the Windows PC:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows-acceptance.ps1
+```
+
+The script prepares the PC and then runs every software test without a model:
+
+1. It checks WSL2 and installs it if needed. Installation asks once for administrator approval and needs a restart; run the script again afterwards.
+2. It sets `networkingMode=mirrored` in `%UserProfile%\.wslconfig`, keeping a backup of an existing file, and restarts WSL once. WSL then reaches Strata on Windows through 127.0.0.1.
+3. It installs Docker Desktop with winget if needed (administrator approval once, then sign out and back in and accept Docker's terms) and starts it.
+4. It imports the `EvolutionLab` distribution from the pinned `debian:trixie-20261123` image. Debian 13 provides CPython 3.13 under `/usr`, which the coding image tests need.
+5. It enables Docker Desktop's WSL integration for that distribution only.
+6. `scripts/wsl/provision.sh` installs the Debian packages, checks out the same commit as the Windows repository, and installs the Python environment, the web dependencies and the Playwright browsers.
+7. `scripts/wsl/acceptance.sh` runs as root: every Evolution Lab test with the Docker checks enabled, then a check that no test was skipped, the upstream tests, the web build and API contract check, the Playwright UI tests, a GPU reading through WSL's `nvidia-smi`, and an optional check that Strata answers on the Windows loopback port (8080 by default, `-StrataPort` to change).
+
+Reports go to `results\windows-acceptance\<timestamp>\`: `summary.md`, `environment.json` and one log per step. Provisioning passed on Debian 13 from the pinned image. `acceptance.sh` passed every step on the development cloud with Docker 29.9.3: all 409 tests without a skip, the upstream tests, the web build and the UI tests, with a recorded `nvidia-smi` stand-in. The Windows steps, Docker Desktop's handling of the workspace bind mounts and the mirrored loopback path need the first run on the target.
+
+Stage 2, a real Qwen run on one task family through Strata with approvals in the operator UI, starts after stage 1 passes.
+
 ## P0 inference evidence
 
 1. Record the Windows and WSL2 versions, Linux kernel, Docker client and server versions, GPU and driver, CUDA build and pinned Python version. Verify the served model checkpoint and chat template against their digests. Record the engine build, quantization, KV format, MTP depth and cache condition. Follow the [probe instructions](README.md) for recording the declared profile.
