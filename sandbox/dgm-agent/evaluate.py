@@ -9,14 +9,16 @@ challenge from stdin:
 For every case it copies the candidate repository (/solution/repo) to a fresh
 directory and runs the task's driver in its own process group with a timeout.
 The driver's ``run(case, repo, assets)`` returns a JSON observation. Expected
-results never enter this container: the trusted kernel compares them.
+results never enter this container: the trusted kernel compares them. Assets
+(for example the data of a hidden web-app variant) reach the driver only
+through a pipe, as a dict of bytes, and never touch the disk where candidate
+code could read them.
 Prints one JSON object {"results": {name: {"observation": ...} | {"error": ...}}}.
 
 ``--solution`` and ``--work`` exist for the kernel's self-check of reference
 solutions, which runs this file outside a container.
 """
 import argparse
-import base64
 import json
 import os
 from pathlib import Path
@@ -27,38 +29,31 @@ import sys
 import tempfile
 
 CASE_RUNNER = r'''
-import json, sys
-sys.path.insert(0, sys.argv[1])
-import driver
+import base64, json, sys, types
 from pathlib import Path
-case = json.loads(Path(sys.argv[2]).read_text())
-observation = driver.run(case, Path(sys.argv[3]), Path(sys.argv[4]))
-Path(sys.argv[5]).write_text(json.dumps(observation, ensure_ascii=True, allow_nan=False))
+body = json.loads(sys.stdin.buffer.read())
+driver = types.ModuleType('driver')  # from memory: nothing on disk for candidate code to rewrite
+sys.modules['driver'] = driver
+exec(compile(body.pop('driver'), 'driver.py', 'exec'), driver.__dict__)
+assets = {path: base64.b64decode(data) for path, data in body['assets'].items()}
+del body['assets']
+observation = driver.run(body['case'], Path(sys.argv[1]), assets)
+Path(sys.argv[2]).write_text(json.dumps(observation, ensure_ascii=True, allow_nan=False))
 '''
 TAIL = 2000
 
 
-def _write_assets(target: Path, assets: dict) -> None:
-    for relative, body in assets.items():
-        path = (target / relative).resolve()
-        if target.resolve() not in path.parents:
-            raise SystemExit(f'asset path escapes: {relative}')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(base64.b64decode(body))
-
-
-def run_case(case: dict, solution: Path, work: Path, driver_dir: Path, assets: Path, timeout: float) -> dict:
+def run_case(case: dict, solution: Path, work: Path, driver: str, assets: dict, timeout: float) -> dict:
     case_dir = Path(tempfile.mkdtemp(prefix='case-', dir=work))
     repo = case_dir / 'repo'
     shutil.copytree(solution, repo, symlinks=True)
-    case_file, out_file = case_dir / 'case.json', case_dir / 'observation.json'
-    case_file.write_text(json.dumps(case))
+    out_file = case_dir / 'observation.json'
     environment = {**os.environ, 'HOME': str(case_dir), 'TMPDIR': str(case_dir), 'PYTHONDONTWRITEBYTECODE': '1'}
-    process = subprocess.Popen([sys.executable, '-c', CASE_RUNNER, str(driver_dir), str(case_file), str(repo),
-                                str(assets), str(out_file)], cwd=repo, env=environment, start_new_session=True,
+    process = subprocess.Popen([sys.executable, '-c', CASE_RUNNER, str(repo), str(out_file)],
+                               cwd=repo, env=environment, start_new_session=True, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
-        output, _ = process.communicate(timeout=timeout)
+        output, _ = process.communicate(json.dumps({'case': case, 'assets': assets, 'driver': driver}).encode(), timeout=timeout)
     except subprocess.TimeoutExpired:
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
@@ -88,13 +83,9 @@ def main() -> None:
     challenge = json.loads(sys.stdin.buffer.read())
     work = Path(args.work or tempfile.mkdtemp(prefix='evaluation-'))
     work.mkdir(parents=True, exist_ok=True)
-    driver_dir, assets = work / 'driver', work / 'assets'
-    driver_dir.mkdir(exist_ok=True)
-    (driver_dir / 'driver.py').write_text(challenge['driver'])
-    assets.mkdir(exist_ok=True)
-    _write_assets(assets, challenge.get('assets', {}))
+    assets = challenge.get('assets', {})  # base64 strings, kept in memory
     timeout = float(challenge.get('case_timeout', 60))
-    results = {case['name']: run_case(case, Path(args.solution), work, driver_dir, assets, timeout)
+    results = {case['name']: run_case(case, Path(args.solution), work, challenge['driver'], assets, timeout)
                for case in challenge['cases']}
     sys.stdout.write(json.dumps({'results': results}, ensure_ascii=True))
 
