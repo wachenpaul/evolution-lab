@@ -125,3 +125,9 @@
 | P7 | Curriculum allocation, frontier recommendations, quarantine decisions and approved suite publication verified in software | A controlled adaptive curriculum pilot and independently reviewed additional family generators. |
 | P8 | Capability provenance and reproducible cross-run evidence verified in software | Measured observations from limited authorized comparative experiments. |
 | P9 | Local browser checks, real cloud Docker stop and cleanup, and verified separate backups | End-to-end target soak, Windows launch verification and final release review. |
+
+## Adapted DGM loop (2026-12-05)
+
+- [x] Model channel, judge, risk rules, agent and proxy images, a first agent adapted from upstream, task and self-improvement jobs, keep_better archive, approval modes and a resumable CLI. See [DGM-LOOP](DGM-LOOP.md).
+- [x] Software smoke run with a fake model and local stand-ins for the containers covered the task job, scoring, self-improvement, diff, risk check and archive decision.
+- [ ] First run on the target with Docker Desktop and Qwen via Strata.

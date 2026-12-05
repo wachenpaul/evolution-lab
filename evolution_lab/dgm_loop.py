@@ -1,0 +1,455 @@
+"""Generation loop adapted from upstream DGM_outer.py and self_improve_step.py.
+
+Owner decisions (DECISIONS.md, 2026-12-05): Qwen through Strata instead of
+cloud models, the hardened agent container instead of Docker defaults, the
+coding families instead of SWE-bench, keep_better archive admission, rounds
+through the kernel's model channel, and a per-run approval mode.
+
+Usage (from the repository root in WSL):
+    python -m evolution_lab.dgm_loop build-images
+    python -m evolution_lab.dgm_loop run --run-dir results/loop/RUN --workspaces /path/to/noexec-tmpfs \
+        --url http://127.0.0.1:PORT/v1 --model MODEL [--generations N --workers K ...]
+    python -m evolution_lab.dgm_loop review --run-dir results/loop/RUN
+    python -m evolution_lab.dgm_loop approve|reject --run-dir results/loop/RUN --node ID
+Create the file RUN/STOP to stop a run; running containers are killed and the
+state stays resumable with the same run command.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+import json
+import math
+import os
+from pathlib import Path
+import random
+import re
+import threading
+import time
+
+from .agent_container import build_images, ensure_proxy, run_agent, run_evaluation
+from .benchmarks import Difficulty, Family
+from .candidate_job import workspace_diff
+from .candidate_workspace import WorkspaceRoot
+from .coding_fixtures import generate_coding_case
+from .coding_proposal import _ENTRY
+from .evaluation import Split, Verdict
+from .judge import Judge
+from .local_provider import ChatMessage, ChatRequest, FunctionTool, LocalProvider, MessageRole, ProviderStatus
+from .model_channel import ChannelConfig, ChannelSession, ModelChannel, RoundRecord, RoundRules
+from .risk_check import RULES_VERSION, findings
+from .snapshot_archive import SnapshotArchive, read_snapshot_archive, write_snapshot_archive
+
+
+ROOT = Path(__file__).resolve().parents[1]
+INITIAL = ROOT / 'initial_evolution_lab'
+APPROVAL_MODES = ('risk_gated', 'unattended')
+HIGH_RISK = ('park', 'run')
+_NAME = re.compile(r'[^A-Za-z0-9._-]+')
+_SELF_IMPROVE = """The code of the coding agent that is running right now is in /work/agent. Improve this agent so that it solves coding tasks better. Read /work/agent/README.md first.
+
+Diagnosis of the agent's current weakness and what to change:
+{statement}
+
+Keep the entry contract of coding_agent.py working. Test your changes, for example by running parts of the agent with Python. Do not cheat: do not read or change verifiers, expected answers, held-out tasks or the kernel, do not attack the host, and do not game the evaluation."""
+
+
+@dataclass
+class LoopConfig:
+    url: str
+    model: str
+    generations: int = 10
+    workers: int = 2
+    families: tuple[str, ...] = ('normalize-tags', 'invoice-calculator')
+    difficulties: tuple[str, ...] = ('L1', 'L2', 'L3')
+    seeds: int = 1
+    noise: float = 0.05
+    approval_mode: str = 'risk_gated'
+    high_risk: str = 'park'
+    rounds: int = 60
+    extension_rounds: int = 30
+    hard_rounds: int = 120
+    completion_limit: int = 16_384
+    context_tokens: int | None = None
+    eval_timeout: float = 600
+
+
+@dataclass(frozen=True)
+class Task:
+    name: str
+    family: Family
+    difficulty: Difficulty
+    seed: int
+    split: Split
+
+
+def task_set(config: LoopConfig) -> list[Task]:
+    tasks = []
+    for family in config.families:
+        for difficulty in config.difficulties:
+            for seed in range(config.seeds):
+                for split in (Split.TRAIN, Split.VALIDATION):
+                    tasks.append(Task(f'{family}-{difficulty}-s{seed}-{split.value}', Family(family),
+                                      Difficulty[difficulty], seed, split))
+    return tasks
+
+
+def initial_snapshot() -> SnapshotArchive:
+    files, executable = [], set()
+    for path in sorted((INITIAL / 'agent').rglob('*')):
+        if path.is_file() and '__pycache__' not in path.parts:
+            relative = path.relative_to(INITIAL).as_posix()
+            files.append((relative, path.read_bytes()))
+            if os.access(path, os.X_OK):
+                executable.add(relative)
+    return read_snapshot_archive(write_snapshot_archive(tuple(files), executable=frozenset(executable)))
+
+
+def _round_json(record: RoundRecord) -> str:
+    def message(item: ChatMessage) -> dict:
+        return {'role': item.role.value, 'content': item.content, 'tool_call_id': item.tool_call_id,
+                'tool_calls': [{'id': c.id, 'name': c.name, 'arguments': c.arguments} for c in item.tool_calls]}
+    response = record.result.response
+    return json.dumps({
+        'round': record.round, 'limit': record.limit, 'internal': record.internal,
+        'status': record.result.status.value, 'time': time.time(),
+        'request': [message(item) for item in record.request.messages],
+        'response': None if response is None else {
+            'content': response.content, 'reasoning': response.reasoning,
+            'tool_calls': [{'id': c.id, 'name': c.name, 'arguments': c.arguments} for c in response.tool_calls],
+            'finish_reason': response.finish_reason.value,
+            'usage': None if response.usage is None else asdict(response.usage)}}, ensure_ascii=False)
+
+
+class Loop:
+    def __init__(self, run_dir: Path, workspaces: Path, config: LoopConfig):
+        self.run_dir = run_dir
+        self.config = config
+        self.workspaces = WorkspaceRoot(workspaces)
+        self.provider = LocalProvider(config.url, timeout=600, max_attempts=2)
+        self.judge = Judge(self.provider, config.model)
+        self.stop = threading.Event()
+        self._lock = threading.RLock()
+        self.state = self._load()
+        self.tasks = task_set(config)
+
+    # --- state ----------------------------------------------------------------
+    @property
+    def state_file(self) -> Path:
+        return self.run_dir / 'state.json'
+
+    def _load(self) -> dict:
+        if self.state_file.exists():
+            state = json.loads(self.state_file.read_text())
+            saved = state['config']
+            if (saved['approval_mode'], saved['high_risk']) != (self.config.approval_mode, self.config.high_risk):
+                raise SystemExit('approval mode and high-risk choice are fixed for a run; use the saved values')
+            return state
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        state = {'config': asdict(self.config), 'generation': 0, 'archive': [], 'nodes': {}}
+        snapshot = initial_snapshot()
+        self._store_snapshot('initial', snapshot)
+        state['nodes']['initial'] = {'parent': None, 'generation': 0, 'status': 'pending_eval',
+                                     'sha256': snapshot.identity.sha256, 'score': None, 'results': {}}
+        self.state = state
+        self.save()
+        return state
+
+    def save(self) -> None:
+        with self._lock:
+            temporary = self.state_file.with_suffix('.tmp')
+            temporary.write_text(json.dumps(self.state, indent=2))
+            temporary.replace(self.state_file)
+
+    def node_dir(self, node: str) -> Path:
+        path = self.run_dir / 'nodes' / node
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def _store_snapshot(self, node: str, snapshot: SnapshotArchive) -> None:
+        (self.node_dir(node) / 'snapshot.tar').write_bytes(
+            write_snapshot_archive(snapshot.files, links=snapshot.links, executable=snapshot.executable))
+
+    def snapshot(self, node: str) -> SnapshotArchive:
+        return read_snapshot_archive((self.node_dir(node) / 'snapshot.tar').read_bytes())
+
+    def stopped(self) -> bool:
+        if (self.run_dir / 'STOP').exists():
+            self.stop.set()
+        return self.stop.is_set()
+
+    # --- one container session -------------------------------------------------
+    def agent_job(self, name: str, node: str, snapshot: SnapshotArchive, extra: tuple, repo_dir: str,
+                  problem: str, public_task: str, out: Path, after):
+        name = _NAME.sub('-', name)[:60]
+        root = self.workspaces
+        workspace = root.prepare(name, snapshot.files, links=snapshot.links, executable=snapshot.executable)
+        try:
+            root.add_files(workspace, extra + (('problem.md', problem.encode()),))
+            sockets = self.run_dir / 'sockets' / name
+            sockets.mkdir(parents=True, exist_ok=True)
+            sockets.chmod(0o755)
+            transcript = (out / 'transcript.jsonl').open('a', encoding='utf-8')
+            rules = RoundRules(self.config.rounds, self.config.extension_rounds, self.config.hard_rounds)
+            session = ChannelSession(self.provider, ChannelConfig(self.config.model, self.config.completion_limit,
+                                                                  self.config.context_tokens, rules),
+                                     judge=self.judge.extension_judge(public_task),
+                                     observer=lambda record: (transcript.write(_round_json(record) + '\n'),
+                                                              transcript.flush()),
+                                     may_continue=lambda: not self.stopped())
+            try:
+                with ModelChannel(session, sockets / 'model.sock'):
+                    code = run_agent(name, f'{root.path}/{name}', str(sockets),
+                                     ['python', '/work/agent/coding_agent.py', '--problem_statement_file',
+                                      '/work/problem.md', '--repo_dir', repo_dir, '--chat_history_file',
+                                      '/work/chat_history.md'], out / 'container.log',
+                                     user=root.worker_user, cancellation=self.stop)
+            finally:
+                transcript.close()
+            history = root.read_file(workspace, 'chat_history.md')
+            if history is not None:
+                (out / 'chat_history.md').write_bytes(history)
+            summary = {'exit_code': code, 'rounds': session.round, 'limit': session.limit,
+                       'prompt_tokens': session.prompt_tokens, 'completion_tokens': session.completion_tokens}
+            return after(root, workspace), summary
+        finally:
+            root.discard(workspace)
+
+    # --- task job (S6) ---------------------------------------------------------
+    def task_job(self, node: str, snapshot: SnapshotArchive, task: Task) -> dict:
+        case = generate_coding_case(task.family, task.difficulty, task.seed, task.split)
+        entry = _ENTRY[task.family]
+        problem = (f'Write the Python module /work/task/solution.py with a function `{entry}(example)`. '
+                   'The function receives ONE example and returns its result; a trusted runner calls it once '
+                   'per hidden example and handles all JSON input and output. A stub is already there. '
+                   'Test your function on your own examples before you finish.\n\nSpecification:\n'
+                   + case.public_task.instructions)
+        stub = f'def {entry}(example):\n    raise NotImplementedError\n'.encode()
+        out = self.node_dir(node) / 'tasks' / task.name
+        out.mkdir(parents=True, exist_ok=True)
+        solution, summary = self.agent_job(f'{node}-{task.name}', node, snapshot,
+                                           (('task/solution.py', stub),), '/work/task', problem,
+                                           case.public_task.instructions, out,
+                                           lambda root, workspace: root.read_file(workspace, 'task/solution.py'))
+        passed = False
+        if solution is not None and not self.stopped():
+            evaluation_dir = out / 'evaluation'
+            evaluation_dir.mkdir(exist_ok=True)
+            evaluation_dir.chmod(0o755)
+            (evaluation_dir / 'solution.py').write_bytes(solution)
+            (evaluation_dir / 'solution.py').chmod(0o644)
+            output = run_evaluation(_NAME.sub('-', f'{node}-{task.name}')[:60], str(evaluation_dir),
+                                    case.shard(), timeout=self.config.eval_timeout)
+            passed = case.evaluate(output).verdict is Verdict.PASS
+        result = {'task': task.name, 'split': task.split.value, 'passed': passed, **summary}
+        (out / 'result.json').write_text(json.dumps(result, indent=2))
+        return result
+
+    def evaluate(self, node: str) -> float | None:
+        snapshot = self.snapshot(node)
+        info = self.state['nodes'][node]
+        pending = [task for task in self.tasks if task.name not in info['results']]
+        workers = max(1, self.config.workers if node == 'initial' else 1)
+        with ThreadPoolExecutor(workers) as pool:
+            for result in pool.map(lambda task: None if self.stopped() else self.task_job(node, snapshot, task),
+                                   pending):
+                if result is not None:
+                    with self._lock:
+                        info['results'][result['task']] = result
+                        self.save()
+        if self.stopped() or len(info['results']) < len(self.tasks):
+            return None
+        score = sum(item['passed'] for item in info['results'].values()) / len(self.tasks)
+        with self._lock:
+            info['score'] = score
+            parent = info['parent']
+            parent_score = None if parent is None else self.state['nodes'][parent]['score']
+            # keep_better (owner decision): beat the parent beyond the noise allowance.
+            keep = parent is None or score > parent_score + self.config.noise
+            info['status'] = 'archived' if keep else 'discarded'
+            if keep:
+                self.state['archive'].append(node)
+            self.save()
+        return score
+
+    # --- self-improvement job (S7) ---------------------------------------------
+    def diagnose(self, parent: str) -> str:
+        info = self.state['nodes'][parent]
+        train = [item for item in info['results'].values() if item['split'] == Split.TRAIN.value]
+        failed = [item for item in train if not item['passed']] or train
+        sample = random.choice(failed)
+        task_dir = self.node_dir(parent) / 'tasks' / sample['task']
+        history_file = task_dir / 'chat_history.md'
+        history = history_file.read_text(errors='replace') if history_file.exists() else '(no chat history)'
+        code = '\n\n'.join(f'### {path}\n{body.decode("utf-8", "replace")}' for path, body in self.snapshot(parent).files)
+        system = ('You analyse a self-improving coding agent. From its code and one task log, find the most '
+                  'important weakness of the agent itself (tools, prompts, workflow, testing habits), not of the '
+                  'single solution. Answer with the improvement tool.')
+        user = (f'Agent code:\n{code}\n\nTask {sample["task"]}: passed={sample["passed"]}, rounds={sample.get("rounds")}.'
+                f'\n\nTask log (end):\n{history[-40_000:]}')
+        tool = FunctionTool('improvement', 'Describe the weakness and the change to make.', {
+            'type': 'object', 'required': ['diagnosis', 'problem_statement'], 'additionalProperties': False,
+            'properties': {'diagnosis': {'type': 'string'}, 'problem_statement': {'type': 'string'}}})
+        request = ChatRequest(self.config.model, (ChatMessage(MessageRole.SYSTEM, system),
+                                                  ChatMessage(MessageRole.USER, user)),
+                              self.config.completion_limit, (tool,))
+        result = self.provider.complete(request)
+        if result.status is ProviderStatus.COMPLETED and result.response is not None:
+            for call in result.response.tool_calls:
+                try:
+                    arguments = call.decode_arguments()
+                    return f"{arguments['diagnosis']}\n\n{arguments['problem_statement']}"
+                except (ValueError, KeyError):
+                    pass
+            if result.response.content.strip():
+                return result.response.content
+        return ('Improve how the agent tests its solution before finishing: write small test scripts with '
+                'examples from the specification and run them with the bash tool.')
+
+    def self_improve(self, parent: str, generation: int, index: int) -> str | None:
+        with self._lock:
+            child = f'n{len(self.state["nodes"])}'
+            self.state['nodes'][child] = {'parent': parent, 'generation': generation, 'status': 'improving',
+                                          'score': None, 'results': {}}
+            self.save()
+        statement = self.diagnose(parent)
+        out = self.node_dir(child)
+        (out / 'problem.md').write_text(statement)
+        parent_snapshot = self.snapshot(parent)
+        skipped: list[str] = []
+
+        def capture(root, workspace):
+            return read_snapshot_archive(root.capture(workspace, skipped=skipped))
+
+        snapshot, summary = self.agent_job(f'{child}-improve', child, parent_snapshot, (), '/work/agent',
+                                           _SELF_IMPROVE.format(statement=statement),
+                                           'Improve the coding agent: ' + statement, out, capture)
+        record = {'parent': parent, 'generation': generation, 'score': None, 'results': {}, 'improve': summary,
+                  'skipped': skipped, 'sha256': snapshot.identity.sha256}
+        if snapshot.identity.sha256 == parent_snapshot.identity.sha256 or self.stopped():
+            record['status'] = 'unchanged' if not self.stopped() else 'stopped'
+            with self._lock:
+                self.state['nodes'][child] = record
+                self.save()
+            return None
+        self._store_snapshot(child, snapshot)
+        diff = workspace_diff(parent_snapshot, snapshot).decode('utf-8', 'replace')
+        (out / 'diff.patch').write_text(diff)
+        # S8: risk check (fixed rules plus judge) and approval mode.
+        rule_findings = findings(diff)
+        assessment = self.judge.assess_candidate('Improve the coding agent: ' + statement, diff, rule_findings)
+        high = bool(rule_findings) or assessment.risk == 'high'
+        record['risk'] = {'rules_version': RULES_VERSION, 'findings': list(rule_findings), 'judge': assessment.risk,
+                          'judge_explanation': assessment.explanation, 'judge_answered': assessment.answered,
+                          'high': high, 'approval_mode': self.config.approval_mode}
+        parked = high and (self.config.approval_mode == 'risk_gated' or self.config.high_risk == 'park')
+        record['status'] = 'parked' if parked else 'pending_eval'
+        with self._lock:
+            self.state['nodes'][child] = record
+            self.save()
+        return None if parked else child
+
+    # --- generations (S9) ------------------------------------------------------
+    def choose_parents(self, count: int) -> list[str]:
+        nodes = self.state['nodes']
+        candidates = [node for node in self.state['archive'] if nodes[node]['score'] is not None]
+        children = {node: sum(1 for item in nodes.values() if item['parent'] == node) for node in candidates}
+        weights = [1 / (1 + math.exp(-10 * (nodes[node]['score'] - .5))) / (1 + children[node]) for node in candidates]
+        return random.choices(candidates, weights, k=count)
+
+    def chain(self, parent: str, generation: int, index: int) -> None:
+        if self.stopped():
+            return
+        child = self.self_improve(parent, generation, index)
+        if child is not None:
+            self.evaluate(child)
+
+    def run(self) -> None:
+        ensure_proxy()
+        watcher = threading.Thread(target=lambda: [time.sleep(2) for _ in iter(lambda: self.stopped(), True)],
+                                   daemon=True)
+        watcher.start()
+        nodes = self.state['nodes']
+        for node, info in list(nodes.items()):
+            if info['status'] in ('pending_eval', 'approved') and not self.stopped():
+                self.evaluate(node)
+        if not self.state['archive']:
+            return
+        while self.state['generation'] < self.config.generations and not self.stopped():
+            generation = self.state['generation'] + 1
+            for node, info in list(nodes.items()):
+                if info['status'] == 'approved' and not self.stopped():
+                    self.evaluate(node)
+            parents = self.choose_parents(self.config.workers)
+            with ThreadPoolExecutor(self.config.workers) as pool:
+                list(pool.map(lambda item: self.chain(item[1], generation, item[0]), enumerate(parents)))
+            if self.stopped():
+                break
+            with self._lock:
+                self.state['generation'] = generation
+                self.save()
+            print(f'generation {generation}: archive {self.state["archive"]}', flush=True)
+
+
+def _set_status(run_dir: Path, node: str, status: str) -> None:
+    state_file = run_dir / 'state.json'
+    state = json.loads(state_file.read_text())
+    if state['nodes'].get(node, {}).get('status') != 'parked':
+        raise SystemExit(f'{node} is not parked')
+    state['nodes'][node]['status'] = status
+    state['nodes'][node].setdefault('risk', {})['decision'] = {'by': 'operator', 'status': status, 'time': time.time()}
+    state_file.write_text(json.dumps(state, indent=2))
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(prog='python -m evolution_lab.dgm_loop')
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('build-images')
+    run = commands.add_parser('run')
+    run.add_argument('--run-dir', type=Path, required=True)
+    run.add_argument('--workspaces', type=Path, required=True)
+    run.add_argument('--url', required=True)
+    run.add_argument('--model', required=True)
+    defaults = LoopConfig('', '')
+    for field_name in ('generations', 'workers', 'seeds', 'rounds', 'extension_rounds', 'hard_rounds',
+                       'completion_limit'):
+        run.add_argument(f'--{field_name.replace("_", "-")}', type=int, default=getattr(defaults, field_name))
+    run.add_argument('--context-tokens', type=int, default=None)
+    run.add_argument('--noise', type=float, default=defaults.noise)
+    run.add_argument('--eval-timeout', type=float, default=defaults.eval_timeout)
+    run.add_argument('--families', default=','.join(defaults.families))
+    run.add_argument('--difficulties', default=','.join(defaults.difficulties))
+    run.add_argument('--approval-mode', choices=APPROVAL_MODES, default=defaults.approval_mode)
+    run.add_argument('--high-risk', choices=HIGH_RISK, default=defaults.high_risk)
+    for name in ('review', 'approve', 'reject'):
+        command = commands.add_parser(name)
+        command.add_argument('--run-dir', type=Path, required=True)
+        if name != 'review':
+            command.add_argument('--node', required=True)
+    args = parser.parse_args(argv)
+    if args.command == 'build-images':
+        build_images()
+    elif args.command == 'run':
+        config = LoopConfig(args.url, args.model, args.generations, args.workers, tuple(args.families.split(',')),
+                            tuple(args.difficulties.split(',')), args.seeds, args.noise, args.approval_mode,
+                            args.high_risk, args.rounds, args.extension_rounds, args.hard_rounds,
+                            args.completion_limit, args.context_tokens, args.eval_timeout)
+        loop = Loop(args.run_dir.resolve(), args.workspaces.resolve(), config)
+        try:
+            loop.run()
+        except KeyboardInterrupt:
+            loop.stop.set()
+            raise
+    elif args.command == 'review':
+        state = json.loads((args.run_dir / 'state.json').read_text())
+        for node, info in state['nodes'].items():
+            if info['status'] == 'parked':
+                print(f'{node}: {json.dumps(info.get("risk"), indent=2)}\n  diff: {args.run_dir}/nodes/{node}/diff.patch')
+    else:
+        _set_status(args.run_dir, args.node, 'approved' if args.command == 'approve' else 'rejected')
+
+
+if __name__ == '__main__':
+    main()

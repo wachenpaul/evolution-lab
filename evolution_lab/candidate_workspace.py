@@ -232,6 +232,37 @@ class WorkspaceRoot:
                 if name:
                     os.close(fd)
 
+    def add_files(self, workspace: PreparedWorkspace, files: tuple[tuple[str, bytes], ...]) -> None:
+        """Write further trusted files (task, problem statement) next to agent/ before the worker starts."""
+        if type(workspace) is not PreparedWorkspace:
+            raise WorkspaceError('typed prepared workspace required')
+        self._seed(workspace.descriptor, files, (), frozenset())
+
+    def read_file(self, workspace: PreparedWorkspace, relative: str) -> bytes | None:
+        """Read one regular file the worker left, without following links. Call after verified worker removal."""
+        if type(workspace) is not PreparedWorkspace:
+            raise WorkspaceError('typed prepared workspace required')
+        parts = relative.split('/')
+        opened = []
+        try:
+            current = workspace.descriptor
+            for part in parts[:-1]:
+                current = os.open(part, _DIRECTORY, dir_fd=current)
+                opened.append(current)
+            fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=current)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    return None
+                with os.fdopen(os.dup(fd), 'rb') as stream:
+                    return stream.read()
+            finally:
+                os.close(fd)
+        except OSError:
+            return None
+        finally:
+            for descriptor in opened:
+                os.close(descriptor)
+
     def capture(self, workspace: PreparedWorkspace, *, skipped: list[str] | None = None) -> bytes:
         """Capture agent/ as canonical USTAR. Call only after verified worker removal."""
         if type(workspace) is not PreparedWorkspace:
