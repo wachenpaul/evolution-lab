@@ -22,6 +22,7 @@ from .benchmarks import MAX_CASES, BenchmarkCase, BenchmarkSuite, FixtureSession
 from .control import ControlError, ControlLedger
 from .curriculum import CurriculumCase, CurriculumEvidence, CurriculumPolicy, CurriculumSuite, assess_frontier
 from .evaluation import Evaluation, Split, TrainingEvidence, Verdict, release_training_evidence
+from .run_manifest import SHA256
 
 
 MAX_FIXTURE_SLOTS = 4
@@ -126,12 +127,13 @@ class FixtureSupervisor:
     @classmethod
     def prepare(cls, ledger: ControlLedger, run_id: str, suite: BenchmarkSuite, *,
                 parallelism: int, job_wall_seconds: int, run_wall_seconds: int,
-                monotonic: Callable[[], float] = time.monotonic) -> FixtureSupervisor:
+                monotonic: Callable[[], float] = time.monotonic, publication_sha256: str | None = None) -> FixtureSupervisor:
         """Create and preflight a synthetic run without starting admission."""
-        return cls(ledger, run_id, suite, parallelism, job_wall_seconds, run_wall_seconds, monotonic)
+        return cls(ledger, run_id, suite, parallelism, job_wall_seconds, run_wall_seconds, monotonic, publication_sha256)
 
     def __init__(self, ledger: ControlLedger, run_id: str, suite: BenchmarkSuite, parallelism: int,
-                 job_wall_seconds: int, run_wall_seconds: int, monotonic: Callable[[], float]):
+                 job_wall_seconds: int, run_wall_seconds: int, monotonic: Callable[[], float],
+                 publication_sha256: str | None = None):
         if type(suite) is not BenchmarkSuite or not 1 <= len(suite.cases) <= MAX_CASES:
             raise FixtureRunnerError("fixture run requires a bounded suite")
         if type(parallelism) is not int or not 1 <= parallelism <= MAX_FIXTURE_SLOTS:
@@ -154,6 +156,10 @@ class FixtureSupervisor:
             "parallelism": parallelism,
             "job_wall_seconds": job_wall_seconds,
         }
+        if publication_sha256 is not None:
+            if type(publication_sha256) is not str or SHA256.fullmatch(publication_sha256) is None:
+                raise FixtureRunnerError('invalid training publication digest')
+            manifest['publication_sha256'] = publication_sha256
         self._ledger = ledger
         self._run_id = run_id
         self._parallelism = parallelism

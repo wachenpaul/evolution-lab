@@ -14,7 +14,11 @@ The operator Benchmarks view shows frontier recommendations from the selected sy
 
 `BenchmarkFactory` keeps drafts in a single trusted operator's in-memory review queue. Independent validation binds the draft specification to reference, verifier and report digests. It requires a passing reference, rejection of every included negative case and a recorded verifier review. Draft records retain failed validation attempts. A separate manual decision pins the exact validated report. An approved record becomes eligible for subsequent suite construction. Rejected drafts and duplicate family versions cannot be resubmitted as the same version.
 
-`FactoryStore` persists the queue, independent validation and operator decisions. The trusted evaluation service verifies referenced report contents. The management API authenticates operator requests and checks the current revision and report digest when saving a decision. A future suite publisher must bind approved family versions to the selected suite.
+`FactoryStore` persists the queue, independent validation and operator decisions. The trusted evaluation service verifies referenced report contents. The management API authenticates operator requests and checks the current revision and report digest when saving a decision.
+
+`publish-training-suite` accepts explicit `--case FAMILY LEVEL SEED` entries. The publisher builds each family's selected cases with the installed trusted generator and uses that family suite digest as the draft specification digest. Each family version and complete case set must match the independent validation and approval in the factory journal. Use `--factory-db PATH --output PATH` and retain the separate `publication_sha256` receipt. The file pins train-only cases, suite identity and approved evidence digests.
+
+Supply `--training-suite PATH --training-suite-sha256 DIGEST --factory-db PATH` with the managed reference-run options to prepare the published suite. The runtime rebuilds and checks the reviewed contents before preparing the queue. Start remains explicit. A newly proposed family needs a trusted, installed generator and version before it can enter this workflow.
 
 ## Capability catalog and comparison design
 

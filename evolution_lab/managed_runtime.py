@@ -23,7 +23,7 @@ class ManagedFixtureRuntime:
     """Schedule only one pinned training fixture suite, after operator Start."""
 
     def __init__(self, ledger: ControlLedger, run_id: str, suite: BenchmarkSuite, *,
-                 parallelism: int = 2, archive: ActivityArchive | None = None):
+                 parallelism: int = 2, archive: ActivityArchive | None = None, publication_sha256: str | None = None):
         if type(suite) is not BenchmarkSuite or any(case.request.split is not Split.TRAIN for case in suite.cases):
             raise ValueError('managed fixture runs require a training-only reference suite')
         ActivityDraft(run_id, ActivityKind.RUN_STARTED)
@@ -32,7 +32,7 @@ class ManagedFixtureRuntime:
         self._suite = suite
         self._archive = archive
         self._runner = FixtureSupervisor.prepare(ledger, run_id, suite, parallelism=parallelism,
-                                                 job_wall_seconds=4, run_wall_seconds=60)
+                                                 job_wall_seconds=4, run_wall_seconds=60, publication_sha256=publication_sha256)
         view = ledger.view(run_id)
         self._manifest_hash = view['manifest_hash']
         self._report = view['preflight_ref']

@@ -37,6 +37,8 @@ def _parser():
     serve.add_argument('--factory-db', type=Path, help='optional trusted benchmark factory database')
     serve.add_argument('--reference-run', help='prepare a fresh managed synthetic reference run')
     serve.add_argument('--confirm-fixtures', action='store_true', help='allow local operator Start for that fixture run')
+    serve.add_argument('--training-suite', type=Path, help='optional manually approved training publication for the reference run')
+    serve.add_argument('--training-suite-sha256', help='retained SHA-256 of that training publication')
     serve.add_argument('--profile-metadata', type=Path, action='append', default=[],
                        help='declare a serving profile for the local registry')
     serve.add_argument('--capability-graph', type=Path, help='reviewed capability graph export')
@@ -56,6 +58,10 @@ def _parser():
     comparison = commands.add_parser('export-comparison', help='export a published training comparison report')
     comparison.add_argument('--db', type=Path, required=True)
     comparison.add_argument('study_sha256')
+    training = commands.add_parser('publish-training-suite', help='publish an explicit suite of manually approved training cases')
+    training.add_argument('--factory-db', type=Path, required=True)
+    training.add_argument('--case', action='append', nargs=3, metavar=('FAMILY', 'LEVEL', 'SEED'), required=True)
+    training.add_argument('--output', type=Path, required=True)
     fixtures = commands.add_parser('run-fixtures', help='record one bounded synthetic reference run')
     fixtures.add_argument('--db', type=Path, required=True)
     fixtures.add_argument('--archive-dir', type=Path)
@@ -174,6 +180,11 @@ def _serve(args):
         raise ValueError('Managed fixtures require --confirm-fixtures and a local operator token')
     if (args.capability_graph is None) != (args.capability_sha256 is None):
         raise ValueError('Capability graph and its retained SHA-256 must be supplied together')
+    if args.training_suite is not None or args.training_suite_sha256 is not None:
+        if not (args.training_suite and args.training_suite_sha256 and args.reference_run and args.factory_db):
+            raise ValueError('An approved training suite requires its digest, factory archive and managed reference run')
+        if not args.factory_db.is_file():
+            raise ValueError('Existing benchmark factory archive required')
     ledger = ControlLedger(args.db)
     options = dict(token=token, control_origin=origin, web_directory=web)
     if args.archive_dir is not None:
@@ -196,8 +207,14 @@ def _serve(args):
     runtime = None
     if args.reference_run is not None:
         from .managed_runtime import ManagedFixtureRuntime
-        runtime = ManagedFixtureRuntime(ledger, args.reference_run, _reference_suite(),
-                                        archive=options.get('activity_archive'))
+        if args.training_suite is None:
+            suite = _reference_suite()
+        else:
+            from .suite_publication import load_approved_training_suite
+            suite = load_approved_training_suite(options['factory_store'], args.training_suite,
+                                                 args.training_suite_sha256).suite
+        runtime = ManagedFixtureRuntime(ledger, args.reference_run, suite, archive=options.get('activity_archive'),
+                                        publication_sha256=args.training_suite_sha256)
         options['runtime'] = runtime
     app = create_app(ledger, **options)
     with runtime.running() if runtime is not None else nullcontext():
@@ -294,6 +311,20 @@ def main(argv=None):
             if not args.db.is_file():
                 raise ValueError('Existing comparison archive required')
             _write(ComparisonArchive(args.db).export(args.study_sha256))
+            return 0
+        if args.command == 'publish-training-suite':
+            from .benchmarks import CaseRequest, Difficulty, Family
+            from .evaluation import Split
+            from .factory_store import FactoryStore
+            from .suite_publication import build_approved_training_suite
+            if not args.factory_db.is_file():
+                raise ValueError('Existing benchmark factory archive required')
+            requests = tuple(CaseRequest(Family(family), Difficulty(int(level)), int(seed), Split.TRAIN)
+                             for family, level, seed in args.case)
+            publication = build_approved_training_suite(FactoryStore(args.factory_db), requests)
+            publication.write(args.output)
+            _write({'suite_sha256': publication.suite.sha256, 'publication_sha256': publication.sha256,
+                    'cases': len(publication.suite.cases)})
             return 0
         if args.command in ('backup', 'verify-backup', 'restore'):
             from .backup import create_backup, restore_backup, verify_backup
