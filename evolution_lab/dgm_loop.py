@@ -107,7 +107,7 @@ def initial_snapshot() -> SnapshotArchive:
     return read_snapshot_archive(write_snapshot_archive(tuple(files), executable=frozenset(executable)))
 
 
-def _round_json(record: RoundRecord) -> str:
+def _round_json(record: RoundRecord, start: int = 0) -> str:
     def message(item: ChatMessage) -> dict:
         return {'role': item.role.value, 'content': item.content, 'tool_call_id': item.tool_call_id,
                 'tool_calls': [{'id': c.id, 'name': c.name, 'arguments': c.arguments} for c in item.tool_calls]}
@@ -115,7 +115,8 @@ def _round_json(record: RoundRecord) -> str:
     return json.dumps({
         'round': record.round, 'limit': record.limit, 'internal': record.internal,
         'status': record.result.status.value, 'time': time.time(),
-        'request': [message(item) for item in record.request.messages],
+        'type': 'round', 'message_offset': start,
+        'request': [message(item) for item in record.request.messages[start:]],
         'response': None if response is None else {
             'content': response.content, 'reasoning': response.reasoning,
             'tool_calls': [{'id': c.id, 'name': c.name, 'arguments': c.arguments} for c in response.tool_calls],
@@ -191,14 +192,29 @@ class Loop:
             sockets = self.run_dir / 'sockets' / name
             sockets.mkdir(parents=True, exist_ok=True)
             sockets.chmod(0o755)
-            transcript = (out / 'transcript.jsonl').open('a', encoding='utf-8')
             rules = RoundRules(self.config.rounds, self.config.extension_rounds, self.config.hard_rounds)
+            transcript = (out / 'transcript.jsonl').open('a', encoding='utf-8')
+            sent = [0]
+
+            def observe(record: RoundRecord) -> None:
+                # Only messages that are new since the last round: the agent's history is append-only.
+                start = min(sent[0], len(record.request.messages) - 1)
+                transcript.write(_round_json(record, start) + '\n')
+                transcript.flush()
+                if not record.internal:  # kernel-internal extension rounds are not in the agent's history
+                    sent[0] = len(record.request.messages) + 1
+
+            def event(item: dict) -> None:
+                transcript.write(json.dumps({**item, 'time': time.time()}, ensure_ascii=False) + '\n')
+                transcript.flush()
+
+            event({'type': 'session_started', 'job': name, 'node': node, 'repo_dir': repo_dir, 'problem': problem})
             session = ChannelSession(self.provider, ChannelConfig(self.config.model, self.config.completion_limit,
                                                                   self.config.context_tokens, rules),
                                      judge=self.judge.extension_judge(public_task),
-                                     observer=lambda record: (transcript.write(_round_json(record) + '\n'),
-                                                              transcript.flush()),
+                                     observer=observe, events=event,
                                      may_continue=lambda: not self.stopped())
+            code = None
             try:
                 with ModelChannel(session, sockets / 'model.sock'):
                     code = run_agent(name, f'{root.path}/{name}', str(sockets),
@@ -207,6 +223,8 @@ class Loop:
                                       '/work/chat_history.md'], out / 'container.log',
                                      user=root.worker_user, cancellation=self.stop)
             finally:
+                event({'type': 'session_ended', 'exit_code': code,
+                       'rounds': session.round, 'limit': session.limit})
                 transcript.close()
             history = root.read_file(workspace, 'chat_history.md')
             if history is not None:
@@ -275,7 +293,7 @@ class Loop:
         return score
 
     # --- self-improvement job (S7) ---------------------------------------------
-    def diagnose(self, parent: str) -> str:
+    def diagnose(self, parent: str, out: Path) -> str:
         info = self.state['nodes'][parent]
         train = [item for item in info['results'].values() if item['split'] == Split.TRAIN.value]
         failed = [item for item in train if not item['passed']] or train
@@ -295,16 +313,27 @@ class Loop:
         request = ChatRequest(self.config.model, (ChatMessage(MessageRole.SYSTEM, system),
                                                   ChatMessage(MessageRole.USER, user)),
                               self.config.completion_limit, (tool,))
+        started = time.time()
         result = self.provider.complete(request)
+        record = {'parent': parent, 'task': sample['task'], 'passed': sample['passed'], 'started': started,
+                  'finished': time.time(), 'status': result.status.value, 'model': self.config.model,
+                  'system': system, 'reasoning': None, 'content': None, 'diagnosis': None, 'problem_statement': None}
+        statement = None
         if result.status is ProviderStatus.COMPLETED and result.response is not None:
+            record.update(reasoning=result.response.reasoning, content=result.response.content)
             for call in result.response.tool_calls:
                 try:
                     arguments = call.decode_arguments()
-                    return f"{arguments['diagnosis']}\n\n{arguments['problem_statement']}"
+                    record.update(diagnosis=arguments['diagnosis'], problem_statement=arguments['problem_statement'])
+                    statement = f"{arguments['diagnosis']}\n\n{arguments['problem_statement']}"
                 except (ValueError, KeyError):
                     pass
-            if result.response.content.strip():
-                return result.response.content
+            if statement is None and result.response.content.strip():
+                statement = result.response.content
+        record['fallback'] = statement is None
+        (out / 'diagnosis.json').write_text(json.dumps(record, indent=2, ensure_ascii=False))
+        if statement is not None:
+            return statement
         return ('Improve how the agent tests its solution before finishing: write small test scripts with '
                 'examples from the specification and run them with the bash tool.')
 
@@ -314,8 +343,8 @@ class Loop:
             self.state['nodes'][child] = {'parent': parent, 'generation': generation, 'status': 'improving',
                                           'score': None, 'results': {}}
             self.save()
-        statement = self.diagnose(parent)
         out = self.node_dir(child)
+        statement = self.diagnose(parent, out)
         (out / 'problem.md').write_text(statement)
         parent_snapshot = self.snapshot(parent)
         skipped: list[str] = []

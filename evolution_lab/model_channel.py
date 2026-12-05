@@ -96,11 +96,13 @@ class ChannelSession:
                  judge: ExtensionJudge | None = None,
                  observer: Callable[[RoundRecord], None] | None = None,
                  may_continue: Callable[[], bool] | None = None,
-                 cancellation: threading.Event | None = None):
+                 cancellation: threading.Event | None = None,
+                 events: Callable[[dict], None] | None = None):
         self._provider = provider
         self.config = config
         self._judge = judge
         self._observer = observer
+        self._events = events or (lambda event: None)
         self._may_continue = may_continue or (lambda: True)
         self._cancellation = cancellation or threading.Event()
         self._lock = threading.Lock()
@@ -215,14 +217,24 @@ class ChannelSession:
             return result
 
     def _answer_extension(self, call: ToolCall, history: tuple[ChatMessage, ...]) -> str:
+        before = self.limit
+        answer = self._decide_extension(call, history)
+        self._events({'type': 'extension', 'round': self.round, 'reason': self._last_reason,
+                      'approved': self.limit > before, 'answer': answer, 'judge': self._last_judge,
+                      'limit_before': before, 'limit_after': self.limit})
+        return answer
+
+    def _decide_extension(self, call: ToolCall, history: tuple[ChatMessage, ...]) -> str:
+        self._last_reason, self._last_judge = None, None
+        try:
+            self._last_reason = call.decode_arguments().get('reason')
+        except ValueError:
+            pass
         if not self._extension_open():
             return (f'Extension refused: requests are possible only in the last '
                     f'{self.config.rules.extension_window} rounds before the limit, once per limit, '
                     f'and never beyond {self.config.rules.hard_rounds} rounds.')
-        try:
-            reason = call.decode_arguments().get('reason')
-        except ValueError:
-            reason = None
+        reason = self._last_reason
         if type(reason) is not str or not reason.strip():
             return 'Extension refused: give a non-empty "reason".'
         self._extension_used_at = self.limit
@@ -232,6 +244,7 @@ class ChannelSession:
                 approved, explanation = self._judge(reason, history[-2 * JUDGE_HISTORY:], self.round, self.limit)
             except Exception:  # A failing judge refuses; the session continues.
                 approved, explanation = False, 'the judge did not answer'
+        self._last_judge = explanation
         if approved:
             self.limit = min(self.limit + self.config.rules.extension_rounds, self.config.rules.hard_rounds)
             return f'Extension approved: your limit is now {self.limit} rounds. Judge: {explanation}'

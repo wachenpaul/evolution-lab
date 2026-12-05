@@ -158,7 +158,8 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
                runtime: RuntimeAccess | None = None, web_directory: Path | None = None,
                metrics_store: MetricStore | None = None, activity_archive: ActivityArchive | None = None,
                review_store: MutationReviewStore | None = None, factory_store: FactoryStore | None = None,
-               capability_graph: CapabilityGraph | None = None, profiles: tuple[ProfileDeclaration, ...] = ()) -> FastAPI:
+               capability_graph: CapabilityGraph | None = None, profiles: tuple[ProfileDeclaration, ...] = (),
+               loop_root: Path | None = None) -> FastAPI:
     """Build the local API. A deployment without a runtime cannot start a run."""
     validate_management_token(token)
     app = FastAPI(title='Evolution Lab', version='1', docs_url=None, redoc_url=None, openapi_url=None,
@@ -533,6 +534,9 @@ def create_app(ledger: ControlLedger, *, token: str | None = None, control_origi
             for item in profiles
         ])
 
+    if loop_root is not None:
+        from .loop_api import loop_routes
+        routes.include_router(loop_routes(loop_root))
     app.include_router(routes)
     if web_directory is not None:
         app.mount('/', StaticFiles(directory=web_directory, html=True), name='web')

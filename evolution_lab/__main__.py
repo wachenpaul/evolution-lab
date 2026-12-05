@@ -43,6 +43,7 @@ def _parser():
     serve.add_argument('--port', type=int, default=8765)
     serve.add_argument('--control-origin', help='exact loopback development frontend origin')
     serve.add_argument('--web', type=Path, help='reviewed Vite dist directory')
+    serve.add_argument('--loop-root', type=Path, default=Path('results/loop'), help='DGM loop runs to show')
     serve.add_argument('--metrics-db', type=Path, help='optional trusted metrics database')
     _telemetry_arguments(serve)
     serve.add_argument('--archive-dir', type=Path, help='optional trusted activity directory')
@@ -286,6 +287,7 @@ def _serve(args):
                                         publication_sha256=args.training_suite_sha256,
                                         metrics=options.get('metrics_store'), gpu=_gpu_sampler(args))
         options['runtime'] = runtime
+    options['loop_root'] = args.loop_root.resolve()
     app = create_app(ledger, **options)
     with runtime.running() if runtime is not None else nullcontext():
         uvicorn.run(app, host='127.0.0.1', port=args.port, proxy_headers=False, access_log=False,
