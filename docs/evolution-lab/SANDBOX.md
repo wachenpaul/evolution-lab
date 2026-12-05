@@ -21,7 +21,7 @@ The test suite uses synthetic inspect records, an injected CLI transport, and sh
 
 ## Fixed snapshot reference image
 
-On Linux/amd64, `python -m evolution_lab prepare-snapshot-image --context results/snapshot-image` compiles the repository-owned fixture with `/usr/bin/cc` and a static C library. It prepares a fresh two-file Docker context without contacting Docker. Retain the emitted source, recipe and executable digests with the toolchain version. The worker accepts one exact fixture request and emits one fixed USTAR payload. The scratch image contains the fixture binary and no toolchain. This image exercises snapshot transport and verification.
+On Linux/amd64, `python -m evolution_lab prepare-snapshot-image --context results/snapshot-image` compiles the repository-owned fixture with `/usr/bin/cc` and a static C library. It prepares a fresh two-file Docker context without contacting Docker. Retain the emitted source, recipe and executable digests with the toolchain version. The worker accepts one exact fixture request. A fixed child writes `agent/fixture.txt` in the workspace. Its parent waits for a successful exit, reopens the regular single-link file through the workspace directory descriptor and encodes the captured bytes in USTAR. The scratch image contains the fixture binary and no toolchain. The trusted supervisor checks the resulting snapshot identity after verified container cleanup.
 
 On the approved target, build that context with `docker build --platform linux/amd64 --network=none --iidfile results/snapshot-image.id results/snapshot-image`. Review the image contents, full image ID and actual host configuration independently. `python -m evolution_lab snapshot-fixture-spec --image-id IMAGE_ID` prints the expected snapshot identity and the image-bound benchmark digest for the trusted run manifest. Set a single job slot and one step. The ledger must already contain the matching run, successful independent preflight attestation and operator Start before the CLI can contact Docker.
 
@@ -33,13 +33,13 @@ The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after con
 
 ## Docker software release checks
 
-From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to four source-built scratch-image checks.
+From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to five source-built scratch-image checks.
 
 ```sh
 EVOLUTION_LAB_CHECK_DOCKER=1 python -m unittest discover -s tests_evolution_lab -p test_docker_reference_integration.py -v
 ```
 
-The tests verify snapshot and capability evidence, cancel before container start and cancel after Docker reports the worker running. They check exact container removal, safe ledger settlement and separate backup and restore. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
+The tests verify snapshot and capability evidence, cancel before container start and cancel after Docker reports the worker running. They check exact container removal, safe ledger settlement and separate backup and restore. A paired run verifies improvement between two fixed declarative candidates and confirms that approval requires independent locked evidence. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
 
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v

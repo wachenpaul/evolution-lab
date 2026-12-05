@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from io import StringIO
 import hashlib
 import json
@@ -16,12 +17,15 @@ import unittest
 from evolution_lab.__main__ import main
 from evolution_lab.archive import ActivityArchive
 from evolution_lab.backup import create_backup, restore_backup
-from evolution_lab.capability_pilot import PILOT_NAMES, prepare_capability_context, reference_pilot
+from evolution_lab.capabilities import CapabilityKey
+from evolution_lab.capability_pilot import CapabilityPilotOutcome, Operation, PILOT_NAMES, execute_capability_pilot, prepare_capability_context, reference_pilot
 from evolution_lab.control import ControlLedger
 from evolution_lab.docker_backend import LocalDockerBackend, _run_command
 from evolution_lab.evaluation import Split
+from evolution_lab.evidence import AssessmentPlan, ComparisonPolicy, EvidenceOutcome, Screen, compare_assessment
 from evolution_lab.fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from evolution_lab.ledger_fixture import run_ledger_fixture
+from evolution_lab.mutation_reviews import MutationReviewStore, ReviewError
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage, prepare_fixture
 from evolution_lab.sandbox_lifecycle import FixtureHostApproval, FixtureLifecycleOutcome
@@ -199,6 +203,39 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
         self.assertEqual(run['active_or_unknown_jobs'], 0)
         self.assertEqual(self.ledger.acknowledge_idle('active-guard', expected_revision=run['revision'],
                                                        supervisor_verified=True)['state'], 'STOPPED')
+
+    def test_isolated_paired_candidate_improvement_still_requires_locked_evidence(self):
+        image = self.build('paired-capability', prepare_capability_context)
+        reference = reference_pilot('normalize-skill')
+        parent = replace(reference, program=replace(reference.program, operations=(Operation.TRIM,) * 4))
+        child = replace(reference, program=replace(reference.program, key=CapabilityKey(reference.job_id, 2)))
+        self.assertEqual(parent.fingerprint(image), child.fingerprint(image))
+        self.assertEqual(parent.trial_keys(), child.trial_keys())
+        trials = []
+        manifests = []
+        for run_id, candidate, is_child in (('parent', parent, False), ('child', child, True)):
+            manifest, approval = self.approved_run(run_id, image, candidate, candidate.program.sha256, candidate.steps)
+            result = execute_capability_pilot(self.ledger, run_id, manifest, candidate, approval, self.backend,
+                                              archive=self.archive)
+            expected = CapabilityPilotOutcome.VERIFIED if is_child else CapabilityPilotOutcome.FAILED
+            self.assertEqual(result.outcome, expected)
+            state = self.ledger.view(run_id)
+            self.assertEqual(state['active_or_unknown_jobs'], 0)
+            self.ledger.command(run_id, action='complete', command_id='fixture-completed', actor='software-fixture',
+                                confirmed=True, reason='All isolated checks completed', expected_revision=state['revision'])
+            trials.extend(result.paired_trials(candidate, manifest, child=is_child))
+            manifests.append(manifest)
+            self.assertEqual(self.archive.replay_training(run_id), ())
+        plan = AssessmentPlan(*manifests, Split.TRAIN, child.trial_keys(), ComparisonPolicy(minimum_tasks=4))
+        report = compare_assessment(plan, trials, Screen(True, True))
+        self.assertEqual(report.pair_count, len(child.cases))
+        self.assertEqual(report.outcome, EvidenceOutcome.OBSERVED_GAIN)
+        reviews = MutationReviewStore(self.work / 'paired-review.db')
+        receipt = reviews.submit_training(report)
+        review = reviews.operator_review(receipt.id)
+        with self.assertRaisesRegex(ReviewError, 'requires an independently verified gain'):
+            reviews.decide(receipt.id, expected_revision=review.revision, approve=True,
+                           reviewer='software-fixture', reason='Verify that missing protected evidence prevents approval')
 
 
 if __name__ == '__main__':

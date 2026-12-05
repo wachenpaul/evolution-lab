@@ -52,6 +52,9 @@ class CapabilityPilotTests(unittest.TestCase):
         self.assertEqual(result.evaluation.verdict, Verdict.FAIL)
         self.assertNotIn(b' BETA ', self.pilot.request.stdin)
         self.assertEqual(self.ledger.jobs('cap-pilot')[0]['status'], 'FAILED')
+        mismatched = replace(self.pilot, cases=(('other fixture', 'other fixture'),) + self.pilot.cases[1:])
+        with self.assertRaises(ValueError):
+            result.paired_trials(mismatched, manifest, child=False)
         archive_item = self.archive.artifacts('cap-pilot')[0]
         self.assertNotIn('private', self.archive.read_artifact('cap-pilot', archive_item.id)[1].decode())
         self.assertEqual(self.archive.replay_training('cap-pilot'), ())

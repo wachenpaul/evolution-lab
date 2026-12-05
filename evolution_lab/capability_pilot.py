@@ -14,6 +14,7 @@ from .artifacts import ArtifactInfo, ArtifactKind
 from .capabilities import CapabilityKey, CapabilityKind
 from .control import ControlLedger
 from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdict, verify
+from .evidence import Trial, TrialKey
 from .fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from .ledger_fixture import run_ledger_fixture
 from .run_manifest import RunManifest
@@ -98,7 +99,11 @@ class CapabilityPilot:
     def fingerprint(self, image: PinnedSandboxImage) -> str:
         if type(image) is not PinnedSandboxImage:
             raise ValueError('capability pilot requires a pinned fixture image')
-        return _sha([_FRAME_ID, self.program.sha256, self.tests_sha256, self.steps, _WALL_SECONDS, image.image_id])
+        return _sha([_FRAME_ID, self.program.key.name, self.tests_sha256, self.steps, _WALL_SECONDS, image.image_id])
+
+    def trial_keys(self) -> tuple[TrialKey, ...]:
+        return tuple(TrialKey(f'{self.job_id}-case-{index:02}', 'capability', self.tests_sha256, None, 0)
+                     for index in range(1, len(self.cases) + 1))
 
     def evaluate(self, output: bytes | None) -> Evaluation:
         checks = tuple(Check(f'case-{i}', f'case-{i}', expected) for i, (_, expected) in enumerate(self.cases, 1))
@@ -141,6 +146,25 @@ class CapabilityPilotResult:
     outcome: CapabilityPilotOutcome
     evaluation: Evaluation | None = None
     report_sha256: str | None = None
+    run_manifest_sha256: str | None = None
+    tests_sha256: str | None = None
+
+    def paired_trials(self, pilot: CapabilityPilot, manifest: RunManifest, *, child: bool) -> tuple[Trial, ...]:
+        """Project independently scored cases for a compatible training comparison."""
+        evaluation = self.evaluation
+        if (type(pilot) is not CapabilityPilot or type(manifest) is not RunManifest or type(child) is not bool
+                or manifest.candidate_sha256 != pilot.program.sha256 or self.run_manifest_sha256 != manifest.sha256
+                or self.tests_sha256 != pilot.tests_sha256
+                or self.outcome not in (CapabilityPilotOutcome.VERIFIED, CapabilityPilotOutcome.FAILED)
+                or evaluation is None or evaluation.verdict is Verdict.INVALID_OBSERVATION
+                or len(evaluation.checks) != len(pilot.cases)):
+            raise ValueError('paired capability trials require a complete result from this exact run manifest')
+        trials = []
+        for key, check in zip(pilot.trial_keys(), evaluation.checks, strict=True):
+            verdict = Verdict.PASS if check.passed else Verdict.FAIL
+            independent = Evaluation(key.case_id, Split.TRAIN, verdict, float(check.passed), (check,))
+            trials.append(Trial(key, manifest, child, evaluation=independent))
+        return tuple(trials)
 
 
 def execute_capability_pilot(ledger: ControlLedger, run_id: str, manifest: RunManifest, pilot: CapabilityPilot,
@@ -163,6 +187,7 @@ def execute_capability_pilot(ledger: ControlLedger, run_id: str, manifest: RunMa
     report = _encoded({'schema_version': 1, 'kind': pilot.program.kind.value, 'capability': pilot.job_id,
                        'program_sha256': pilot.program.sha256, 'tests_sha256': pilot.tests_sha256,
                        'fixture_sha256': pilot.fingerprint(approval.image), 'image_id': approval.image.image_id,
+                       'run_manifest_sha256': manifest.sha256,
                        'transport': fixture.outcome.value, 'verdict': evaluation.verdict.value, 'score': evaluation.score,
                        'cases': len(pilot.cases), 'passed': sum(check.passed for check in evaluation.checks)})
     if archive is not None:
@@ -176,7 +201,7 @@ def execute_capability_pilot(ledger: ControlLedger, run_id: str, manifest: RunMa
     status = 'COMPLETED' if outcome is CapabilityPilotOutcome.VERIFIED else 'FAILED'
     ledger.settle(run_id, pilot.job_id, outcome=status, tokens=0, steps=pilot.steps, cleanup_verified=True)
     digest = hashlib.sha256(report).hexdigest() if outcome is not CapabilityPilotOutcome.ARCHIVE_ERROR else None
-    return CapabilityPilotResult(outcome, evaluation, digest)
+    return CapabilityPilotResult(outcome, evaluation, digest, manifest.sha256, pilot.tests_sha256)
 
 
 def reference_pilot(name: str) -> CapabilityPilot:

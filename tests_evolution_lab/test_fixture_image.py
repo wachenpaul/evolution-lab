@@ -39,17 +39,26 @@ class SnapshotFixtureImageTests(unittest.TestCase):
             spec = json.loads(output.getvalue().splitlines()[-1])
             self.assertEqual(spec['benchmark_suite_sha256'], job.fingerprint(image))
             command = (str(path / 'first' / 'evolution-lab-fixture'), 'fixture-v1')
-            result = subprocess.run(command, input=job.request.stdin, capture_output=True, timeout=2)
+            workspace = path / 'workspace'
+            workspace.mkdir()
+            result = subprocess.run(command, input=job.request.stdin, cwd=workspace, capture_output=True, timeout=2)
             self.assertEqual(result.returncode, 0)
             self.assertEqual(result.stderr, b'')
             snapshot = read_snapshot_archive(result.stdout)
             self.assertEqual(snapshot.identity.sha256, spec['candidate_sha256'])
             self.assertEqual(snapshot.files, (('agent/fixture.txt', b'Fixed Evolution Lab fixture.\n'),))
+            self.assertEqual((workspace / 'agent' / 'fixture.txt').read_bytes(), snapshot.files[0][1])
             for inputs in (b'', job.request.stdin + b'extra', job.request.stdin.replace(b'{}', b'{"path":"/tmp"}')):
                 with self.subTest(inputs=inputs):
-                    rejected = subprocess.run(command, input=inputs, capture_output=True, timeout=2)
+                    rejected = subprocess.run(command, input=inputs, cwd=workspace, capture_output=True, timeout=2)
                     self.assertNotEqual(rejected.returncode, 0)
                     self.assertEqual(rejected.stdout, b'')
+            collision = path / 'collision'
+            collision.mkdir()
+            (collision / 'agent').symlink_to(workspace / 'agent', target_is_directory=True)
+            rejected = subprocess.run(command, input=job.request.stdin, cwd=collision, capture_output=True, timeout=2)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, b'')
 
     def test_docker_entry_point_requires_an_explicit_confirmation(self):
         with TemporaryDirectory() as work, redirect_stderr(StringIO()) as error:

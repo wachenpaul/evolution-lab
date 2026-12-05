@@ -34,6 +34,8 @@ The pilot accepts a versioned declarative program. It can apply only the built-i
 
 On Linux/amd64 in the development cloud, Docker 29.9.2 with cgroup v2 ran the fixed snapshot smoke test and both capability pilots. The tool and skill passed four independent cases each. The supervisor verified removal and released each reservation. This is reference-fixture evidence for the cloud environment. Native generated capabilities and target-host acceptance have separate gates.
 
+A same-suite comparison can pair individual checks from two isolated runs. The projection binds the result to the exact ledger manifest and private test digest. The opt-in release test compares two fixed normalization programs with the same budget. The training improvement stays in `TRAIN_RECORDED`. The human approval path requires an independent sealed holdout result.
+
 ## Local checks
 
 ```bash

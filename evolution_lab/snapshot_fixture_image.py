@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tarfile import BLOCKSIZE
 
 from .evaluation import Split
 from .fixture_image import FIXTURE_SOURCES, build_static_fixture_context
@@ -35,6 +36,8 @@ def _array(name: str, data: bytes) -> str:
 def prepare_image_context(context: Path) -> dict:
     request = reference_job().request.stdin
     archive = write_snapshot_archive((_FILE,))
-    header = _array('fixture_request', request) + _array('fixture_export', archive)
+    body = _FILE[1]
+    header = (_array('fixture_request', request) + _array('fixture_body', body)
+              + _array('fixture_tar_header', archive[:BLOCKSIZE]) + _array('fixture_tar_tail', archive[BLOCKSIZE + len(body):]))
     build = build_static_fixture_context(context, FIXTURE_SOURCES / 'snapshot-fixture' / 'worker.c', header=header)
     return dict(build, candidate_sha256=CANDIDATE_SHA256)
