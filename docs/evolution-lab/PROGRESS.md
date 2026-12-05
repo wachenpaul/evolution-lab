@@ -14,6 +14,7 @@
 - [x] First engine benchmark run on the target (2026-12-05): nine of ten profiles measured, Strata did not start. Results and findings are in the [engine benchmark](ENGINE-BENCHMARK.md#first-run-on-the-target-2026-12-05) notes.
 - [x] Engine selection closed by the owner (2026-12-05): Strata with UD-Q4_K_XL and MTP on (492.9 tokens per second for one long structured output, 292 of 292 checks valid). The diagnostic llama.cpp profiles stay in the catalog but are not required.
 - [ ] P0 remaining: closed-loop quality check with the selected profile; it runs with the local P1 to P8 test on Windows.
+- [x] Stage 1 of the local Windows acceptance is ready: `scripts/windows-acceptance.ps1` sets up WSL2, Docker Desktop and the `EvolutionLab` distribution and runs every software test there ([target acceptance](TARGET-ACCEPTANCE.md)). It passed on the development cloud and in the pinned Debian 13 image; the run on the target is open.
 
 ## P0 profile verification preparation
 
