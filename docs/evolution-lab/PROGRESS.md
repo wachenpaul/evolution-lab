@@ -19,8 +19,8 @@
 
 ## Upstream review findings to address at P1
 
-1. `DGM_outer.py` argparse choices concatenate `score_child_prop` and `best` (missing comma). The `best` selection branch sorts in ascending order and takes the first candidates. Add focused regression tests; preserve an explicitly documented upstream comparison mode.
-2. `DGM_outer.py` compares `unresolved_ids == 0` although the variable is a list. A fully solved candidate can reach random choice of an empty list. Test empty population, fully solved candidates and valid parents; distinguish no candidate from infrastructure failure.
+1. Fixed in `DGM_outer.py` after owner review: the missing comma made `best` unreachable from the CLI, and `best` now ranks parents by descending score. Because `best` could not be selected before, no published upstream run used the old ordering.
+2. Fixed in `DGM_outer.py`: a fully solved parent (`unresolved_ids` is an empty list) is skipped, and an archive without an eligible parent yields no self-improve entries instead of raising. `python -m pytest -q tests/test_dgm_outer.py` covers both fixes, the CLI choice and the empty archive.
 3. `llm.py` has no Qwen4 adapter; `self_improve_step.py` uses a fixed o1 diagnosis model and `coding_agent.py` uses Claude. A local provider needs separate integration and verified chat/tool contracts; do not silently fall back to paid cloud inference.
 4. `utils/docker_utils.py` calls `client.containers.run(image=..., name=..., detach=True)` without explicit network isolation, read-only filesystem, unprivileged user or resource controls in that call. Docker's defaults alone do not satisfy the trusted-boundary acceptance criteria. Review all container build/run paths before enabling model-generated code; no use of upstream runner as a production sandbox by default.
 5. Preserve old population separately and do not import historical CAD sessions. Original v3 demo includes historical data; retain it privately and rebuild production UI with synthetic placeholders and then actual authorized API data.
@@ -58,8 +58,7 @@
 
 ## P1 baseline parent selection
 
-- [x] Added pure selection for DGM's `random`, `score_prop`, `score_child_prop`, `best` and latest (`no_darwin`) strategies. It handles an empty archive, ranks `best` by descending score and accepts only records identified as reviewed training candidates. It leaves the legacy reference entry point unchanged.
-- [x] `python -m unittest discover -s tests_evolution_lab -p test_selection.py -v` passed all nine tests. Staged evaluation and upstream baseline orchestration remain open.
+- [x] Parent selection stays in upstream `DGM_outer.choose_selfimproves`. The earlier standalone reimplementation (`evolution_lab/selection.py`) had no production caller and was removed in favour of fixing the fork directly. Staged evaluation and upstream baseline orchestration remain open.
 
 ## P1 run manifests
 
@@ -68,7 +67,7 @@
 
 ## Combined verification
 
-- [x] The synthetic baseline contract test covers archive identity, a bound manifest, preflight-gated admission, parsed usage, independent verification, holdout filtering, reviewed parent selection and a verified ledger stop. It uses captured fixture data and no worker process.
+- [x] The synthetic baseline contract test covers archive identity, a bound manifest, preflight-gated admission, parsed usage, independent verification, holdout filtering and a verified ledger stop. It uses captured fixture data and no worker process.
 - [x] `python -m unittest discover -s tests_evolution_lab -v` passed all 116 tests on Python 3.12.14. `python -m pytest -q tests` passed all 22 legacy unit tests with the existing asyncio subprocess teardown warning.
 - [ ] Follow the [target acceptance checklist](TARGET-ACCEPTANCE.md) once authorized target access is available.
 

@@ -3,7 +3,6 @@
 import io
 import json
 from pathlib import Path
-from random import Random
 import tarfile
 import tempfile
 import unittest
@@ -12,7 +11,6 @@ from evolution_lab.control import ControlError, ControlLedger
 from evolution_lab.evaluation import Check, PublicTask, Split, TrustedCase, release_training_evidence, verify
 from evolution_lab.provider_protocol import ChatStreamParser
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
-from evolution_lab.selection import ReviewedCandidate, select_parents
 from evolution_lab.snapshot_archive import read_snapshot_archive
 
 
@@ -74,10 +72,6 @@ class BaselineContractTests(unittest.TestCase):
             holdout_result = verify(holdout, observed_state={'is_closed': True})
             training = release_training_evidence([holdout_result, train_result])
             self.assertEqual([(record.case_id, record.score) for record in training], [('fixture-train', 0)])
-            reviewed_parent = ReviewedCandidate(parent.identity.sha256, 1, 0, Split.TRAIN)
-            reviewed_candidate = ReviewedCandidate(candidate.identity.sha256, training[0].score, 0, Split.TRAIN)
-            self.assertEqual(select_parents([reviewed_parent, reviewed_candidate], 1, rng=Random(42), method='best'),
-                             (reviewed_parent,))
 
             state = ledger.command('mock', command_id='stop', actor='fixture', action='stop',
                                    expected_revision=state['revision'], reason='fixture complete', confirmed=True)
