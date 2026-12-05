@@ -44,13 +44,6 @@ const SPLIT_HINT: Record<string, string> = {
   validation: 'Counts for the score only; never shown to self-improvement',
 };
 
-function PassBadge({ passed }: { passed?: boolean | null }) {
-  if (passed == null) return null;
-  return passed
-    ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"><CircleCheck />pass</Badge>
-    : <Badge variant="outline" className="border-red-500/50 text-red-600 dark:text-red-400"><CircleX />fail</Badge>;
-}
-
 function Rounds({ session }: { session: SessionSummary }) {
   return session.limit != null ? <span className="tabular-nums">{session.rounds ?? 0}/{session.limit} rounds</span> : null;
 }
@@ -70,40 +63,14 @@ function groupTasks(sessions: SessionSummary[]): TaskGroup[] {
   return [...groups.values()].map((group) => ({ ...group, items: group.items.sort((a, b) => order(a) - order(b)) }));
 }
 
-function TaskGroupRow({ run, agent, group, selected }: { run: string; agent: string; group: TaskGroup; selected: string | null }) {
-  const containsSelected = group.items.some((item) => item.id === selected);
-  const [open, setOpen] = useState(containsSelected);
-  const live = group.items.some((item) => item.live);
-  const done = group.items.filter((item) => item.passed != null);
-  const passed = done.filter((item) => item.passed).length;
-  return <div>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={group.key}
-      className={cn('flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60', containsSelected && !open && 'bg-muted')}>
-      <span className="flex items-center gap-2">
-        <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-        {live && <PulseDot />}
-        <span className="min-w-0 flex-1 truncate font-medium">{group.title}</span>
-      </span>
-      <span className="flex flex-wrap items-center gap-1.5 pl-5.5 text-xs text-muted-foreground">
-        {group.level && <Badge variant="outline" title="Difficulty level">{group.level}</Badge>}
-        {group.variant != null && group.variant > 1 && <Badge variant="outline">variant {group.variant}</Badge>}
-        {done.length > 0 && <span className="tabular-nums">{passed}/{done.length} passed</span>}
-      </span>
-    </button>
-    {open && <div className="mt-1 ml-5 flex flex-col gap-1 border-l pl-2">
-      {group.items.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} title={session.id}
-        aria-current={selected === session.id ? 'page' : undefined}
-        className={cn('flex flex-col gap-1 rounded-lg px-3 py-1.5 text-sm transition-colors hover:bg-muted/60', selected === session.id && 'bg-muted')}>
-        <span className="flex items-center gap-2">
-          {session.live && <PulseDot />}
-          <span className="min-w-0 flex-1 truncate" title={session.split ? SPLIT_HINT[session.split] : undefined}>
-            {session.split ? SPLIT_TITLE[session.split] ?? session.split : session.title}
-          </span>
-        </span>
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><PassBadge passed={session.passed} /><Rounds session={session} /></span>
-      </a>)}
-    </div>}
-  </div>;
+function SplitStatus({ session }: { session: SessionSummary }) {
+  const label = session.split === 'train' ? 'train' : session.split === 'validation' ? 'val' : session.split ?? '';
+  const state = session.passed == null ? 'not scored yet' : session.passed ? 'passed' : 'failed';
+  return <span className="inline-flex items-center gap-1" title={`${SPLIT_TITLE[session.split ?? ''] ?? label}: ${state}`}>
+    {session.live ? <PulseDot /> : session.passed == null ? <span className="size-3.5 rounded-full border border-dashed" />
+      : session.passed ? <CircleCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <CircleX className="size-3.5 text-red-600 dark:text-red-400" />}
+    {label}
+  </span>;
 }
 
 function SessionList({ run, agent, sessions, selected }: { run: string; agent: string; sessions: SessionSummary[]; selected: string | null }) {
@@ -118,17 +85,57 @@ function SessionList({ run, agent, sessions, selected }: { run: string; agent: s
       </span>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><Badge variant="secondary"><Lightbulb />self-improvement</Badge><Rounds session={session} /></span>
     </a>)}
-    {groups.map((group) => <TaskGroupRow key={group.key} run={run} agent={agent} group={group} selected={selected} />)}
+    {groups.map((group) => {
+      const current = group.items.some((item) => item.id === selected);
+      const target = group.items.find((item) => item.live) ?? group.items[0];
+      return <a key={group.key} href={hrefs.agent(run, agent, 'sessions', target.id)} title={group.key} aria-current={current ? 'page' : undefined}
+        className={cn('flex flex-col gap-1 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted/60', current && 'bg-muted')}>
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-medium">{group.title}</span>
+          {group.level && <Badge variant="outline" title="Difficulty level">{group.level}</Badge>}
+          {group.variant != null && group.variant > 1 && <Badge variant="outline">v{group.variant}</Badge>}
+        </span>
+        <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          {group.items.map((item) => <SplitStatus key={item.id} session={item} />)}
+        </span>
+      </a>;
+    })}
   </nav>;
+}
+
+/** Switch between the training and validation sessions of one task. */
+function SplitSwitch({ run, agent, group, selected }: { run: string; agent: string; group: TaskGroup; selected: string }) {
+  return <div className="flex flex-wrap items-center gap-3 border-b px-4 py-2">
+    <nav aria-label="Training or validation" className="inline-flex rounded-lg bg-muted p-0.5">
+      {group.items.map((item) => <a key={item.id} href={hrefs.agent(run, agent, 'sessions', item.id)} aria-current={item.id === selected ? 'page' : undefined}
+        title={item.split ? SPLIT_HINT[item.split] : undefined}
+        className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
+          item.id === selected && 'bg-background text-foreground shadow-sm')}>
+        {item.live ? <PulseDot /> : <PassIcon passed={item.passed} />}
+        {item.split ? SPLIT_TITLE[item.split] ?? item.split : item.title}
+      </a>)}
+    </nav>
+    <span className="text-xs text-muted-foreground">Same task and instructions; scored on different hidden inputs.</span>
+  </div>;
+}
+
+function PassIcon({ passed }: { passed?: boolean | null }) {
+  if (passed == null) return null;
+  return passed ? <CircleCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <CircleX className="size-3.5 text-red-600 dark:text-red-400" />;
 }
 
 function SessionsTab({ client, detail, session }: { client: LoopClient; detail: AgentDetail; session: string | null }) {
   const ordered = useMemo(() => [...detail.sessions].sort((a, b) => Number(b.kind === 'self_improvement') - Number(a.kind === 'self_improvement')), [detail.sessions]);
+  const groups = useMemo(() => groupTasks(ordered.filter((item) => item.kind !== 'self_improvement')), [ordered]);
   const current = ordered.find((item) => item.id === session) ?? ordered.find((item) => item.live) ?? ordered[0];
   if (!current) return <EmptyState title="No sessions" text="This agent has not run any session yet." />;
+  const group = groups.find((item) => item.items.some((entry) => entry.id === current.id));
   return <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border md:flex-row">
     <SessionList run={detail.run} agent={detail.id} sessions={ordered} selected={current.id} />
-    <Trace client={client} run={detail.run} agent={detail.id} session={current.id} liveHint={current.live} className="min-h-0 flex-1" />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {group && group.items.length > 1 && <SplitSwitch run={detail.run} agent={detail.id} group={group} selected={current.id} />}
+      <Trace client={client} run={detail.run} agent={detail.id} session={current.id} liveHint={current.live} className="min-h-0 flex-1" />
+    </div>
   </div>;
 }
 
