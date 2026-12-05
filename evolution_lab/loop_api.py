@@ -21,6 +21,16 @@ from .snapshot_archive import read_snapshot_archive
 
 _ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 LIVE_SECONDS = 30
+_TASK = re.compile(r'(?P<family>.+)-(?P<level>L\d+)-s(?P<seed>\d+)-(?P<split>train|validation)')
+
+
+def task_label(name: str) -> dict:
+    """Readable parts of a task id such as ``invoice-calculator-L1-s0-train``."""
+    match = _TASK.fullmatch(name)
+    if match is None:
+        return {'title': name}
+    return {'title': match['family'].replace('-', ' ').title(), 'family': match['family'],
+            'level': match['level'], 'variant': int(match['seed']) + 1}
 TOOLING = ('Python 3.13 with pip', 'openai and httpx Python packages', 'git', 'build-essential (gcc, make)',
            'Node.js and npm', 'curl', 'ripgrep')
 
@@ -113,7 +123,7 @@ class LoopReader:
         tasks = directory / 'tasks'
         for task in sorted(tasks.iterdir()) if tasks.is_dir() else ():
             result = info.get('results', {}).get(task.name)
-            items.append({'id': task.name, 'kind': 'task', 'title': task.name,
+            items.append({'id': task.name, 'kind': 'task', **task_label(task.name),
                           'live': result is None and self._live(task / 'transcript.jsonl'),
                           'passed': None if result is None else result['passed'],
                           'split': None if result is None else result['split'],

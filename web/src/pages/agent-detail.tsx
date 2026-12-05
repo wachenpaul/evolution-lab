@@ -38,20 +38,28 @@ function Fold({ label, icon, children }: { label: ReactNode; icon?: ReactNode; c
 
 /* ---------- Sessions ---------- */
 
+const SPLIT_LABEL: Record<string, string> = { train: 'training', validation: 'validation' };
+const SPLIT_HINT: Record<string, string> = {
+  train: 'Counts for the score; the self-improvement diagnosis may study it',
+  validation: 'Counts for the score only; never shown to self-improvement',
+};
+
 function SessionList({ run, agent, sessions, selected }: { run: string; agent: string; sessions: SessionSummary[]; selected: string | null }) {
   return <nav aria-label="Sessions" className="flex max-h-48 shrink-0 flex-col gap-1 overflow-y-auto border-b p-2 md:max-h-none md:w-72 md:border-r md:border-b-0">
     {sessions.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} aria-current={selected === session.id ? 'page' : undefined}
       className={cn('flex flex-col gap-1 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted/60', selected === session.id && 'bg-muted')}>
       <span className="flex items-center gap-2">
         {session.live && <PulseDot />}
-        <span className="min-w-0 flex-1 truncate font-medium">{session.title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium" title={session.id}>{session.title}</span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         {session.kind === 'self_improvement' ? <Badge variant="secondary"><Lightbulb />self-improvement</Badge> : <>
           {session.passed != null && (session.passed
             ? <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-400"><CircleCheck />pass</Badge>
             : <Badge variant="outline" className="border-red-500/50 text-red-600 dark:text-red-400"><CircleX />fail</Badge>)}
-          {session.split && <Badge variant="outline">{session.split}</Badge>}
+          {session.level && <Badge variant="outline" title="Difficulty level">{session.level}</Badge>}
+          {session.split && <Badge variant="outline" title={SPLIT_HINT[session.split]}>{SPLIT_LABEL[session.split] ?? session.split}</Badge>}
+          {session.variant != null && session.variant > 1 && <Badge variant="outline">variant {session.variant}</Badge>}
         </>}
         {session.limit != null && <span className="tabular-nums">{session.rounds ?? 0}/{session.limit} rounds</span>}
       </span>

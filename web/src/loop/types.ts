@@ -14,7 +14,7 @@ export type LoopRun = {
 };
 export type SessionSummary = {
   id: string; kind: 'self_improvement' | 'task'; title: string; live: boolean;
-  passed?: boolean | null; split?: string; rounds: number | null; limit: number | null;
+  passed?: boolean | null; split?: string; level?: string; variant?: number; rounds: number | null; limit: number | null;
 };
 export type ToolInfo = {
   name: string; description: string; input_schema: { properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | null;
