@@ -1,5 +1,7 @@
 # Synthetic General Agent Suite
 
+See the [upstream report adapters](UPSTREAM-ADAPTERS.md) for controlled SWE-bench and Polyglot evidence import.
+
 ## Executable coding references
 
 `python -m evolution_lab check-coding-fixtures` launches the repository-owned Python reference in a fresh temporary working directory and independently assesses its output. The pinned pilot covers tag normalization and invoice calculation, three seeds per family and tiers L1–L3. It tests Unicode equivalence, order preservation, line rounding, discount and shipping boundaries, and rejects one faulty response per case. The command emits only counts and a digest covering cases and reference source.

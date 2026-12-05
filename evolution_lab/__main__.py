@@ -58,6 +58,11 @@ def _parser():
     comparison = commands.add_parser('export-comparison', help='export a published training comparison report')
     comparison.add_argument('--db', type=Path, required=True)
     comparison.add_argument('study_sha256')
+    upstream = commands.add_parser('inspect-upstream-report', help='verify and summarize a pinned upstream benchmark report')
+    upstream.add_argument('--plan', type=Path, required=True)
+    upstream.add_argument('--plan-sha256', required=True)
+    upstream.add_argument('--report', type=Path, required=True)
+    upstream.add_argument('--report-sha256', required=True)
     training = commands.add_parser('publish-training-suite', help='publish an explicit suite of manually approved training cases')
     training.add_argument('--factory-db', type=Path, required=True)
     training.add_argument('--case', action='append', nargs=3, metavar=('FAMILY', 'LEVEL', 'SEED'), required=True)
@@ -343,6 +348,11 @@ def main(argv=None):
             if not args.db.is_file():
                 raise ValueError('Existing comparison archive required')
             _write(ComparisonArchive(args.db).export(args.study_sha256))
+            return 0
+        if args.command == 'inspect-upstream-report':
+            from .upstream_reports import read_report_files
+            result = read_report_files(args.plan, args.plan_sha256, args.report, args.report_sha256)
+            _write(result.summary())
             return 0
         if args.command == 'publish-training-suite':
             from .benchmarks import CaseRequest, Difficulty, Family
