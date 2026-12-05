@@ -64,6 +64,17 @@ python -m evolution_lab restore results/control.backup.db --sha256 EXPECTED_DIGE
 
 Treat backups as private operational data. A restore preserves the ledger's recorded state, including in-flight reservations. Before new work after a crash, independently verify cleanup and reconcile any uncertain jobs through the trusted supervisor.
 
+Use the corresponding commands for the private activity archive. Its backup includes protected blobs. Keep the backup under the same operator access controls as the source. When making a recovery pair, stop the supervisor and other writers before taking both snapshots so the ledger and activity data describe the same point in the run.
+
+```sh
+mkdir -p results/restored-activity
+python -m evolution_lab backup --activity-dir results/activity --output results/activity.backup.db
+python -m evolution_lab verify-backup results/activity.backup.db --activity --sha256 EXPECTED_DIGEST
+python -m evolution_lab restore results/activity.backup.db --activity --sha256 EXPECTED_DIGEST --output results/restored-activity/activity.sqlite3
+```
+
+Verification checks the schema, foreign keys, content digests, storage counts and training publication provenance. Point the loopback server at a verified restored directory. The archive's ordinary projections still enforce split visibility.
+
 ## Browser checks
 
 Run `npm test` from `web/` with the development Python environment active. The suite builds the frontend, starts the actual loopback API on a disposable ledger and runs Playwright. Install Playwright's Chromium or set `EVOLUTION_LAB_CHROMIUM` to an installed Chromium executable.

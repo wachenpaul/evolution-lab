@@ -81,15 +81,19 @@ def _parser():
     snapshot.add_argument('--archive-dir', type=Path)
     snapshot.add_argument('--confirm-fixture', action='store_true')
 
-    backup = commands.add_parser('backup', help='create a new local SQLite ledger backup')
-    backup.add_argument('--db', type=Path, required=True)
+    backup = commands.add_parser('backup', help='create a new local SQLite backup')
+    backup_source = backup.add_mutually_exclusive_group(required=True)
+    backup_source.add_argument('--db', type=Path)
+    backup_source.add_argument('--activity-dir', type=Path)
     backup.add_argument('--output', type=Path, required=True)
     verify = commands.add_parser('verify-backup', help='check a local backup against a retained SHA-256 digest')
     verify.add_argument('backup', type=Path)
     verify.add_argument('--sha256', required=True)
+    verify.add_argument('--activity', action='store_true', help='verify an activity archive backup')
     restore = commands.add_parser('restore', help='restore a verified backup to a fresh local path')
     restore.add_argument('backup', type=Path)
     restore.add_argument('--sha256', required=True)
+    restore.add_argument('--activity', action='store_true', help='restore an activity archive backup')
     restore.add_argument('--output', type=Path, required=True)
     return parser
 
@@ -329,11 +333,12 @@ def main(argv=None):
         if args.command in ('backup', 'verify-backup', 'restore'):
             from .backup import create_backup, restore_backup, verify_backup
             if args.command == 'backup':
-                manifest = create_backup(args.db, args.output)
+                source = args.activity_dir / ActivityArchive.DATABASE if args.activity_dir is not None else args.db
+                manifest = create_backup(source, args.output, activity=args.activity_dir is not None)
             elif args.command == 'verify-backup':
-                manifest = verify_backup(args.backup, expected_sha256=args.sha256)
+                manifest = verify_backup(args.backup, expected_sha256=args.sha256, activity=args.activity)
             else:
-                manifest = restore_backup(args.backup, args.output, expected_sha256=args.sha256)
+                manifest = restore_backup(args.backup, args.output, expected_sha256=args.sha256, activity=args.activity)
             _write(asdict(manifest))
             return 0
         if not args.db.is_file():

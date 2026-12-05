@@ -1,4 +1,4 @@
-"""Local, bounded backup and fresh-path restore of a trusted control ledger."""
+"""Bounded offline backup and fresh-path restore of trusted SQLite stores."""
 
 from __future__ import annotations
 
@@ -14,11 +14,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
+from .archive import MAX_BLOB_BYTES, MAX_TOTAL_BLOB_BYTES, _APPLICATION_ID, _ARTIFACT_SCHEMA, _EXPERIENCE_SCHEMA, _SCHEMA
 from .control import SCHEMA
+from .evaluation import Split
 from .run_manifest import SHA256
 
 
 MAX_BACKUP_BYTES = 256 * 1024 * 1024
+MAX_ACTIVITY_BACKUP_BYTES = MAX_TOTAL_BLOB_BYTES + 512 * 1024 * 1024
 _COPY_BLOCK_BYTES = 1024 * 1024
 _SQLITE_SECONDS = 30
 _SQLITE_BUSY_SECONDS = 0.25
@@ -36,6 +39,14 @@ class BackupManifest:
     sha256: str
     size_bytes: int
     ledger_schema_version: int
+    schema_version: int = field(default=1, init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityBackupManifest:
+    sha256: str
+    size_bytes: int
+    activity_schema_version: int
     schema_version: int = field(default=1, init=False)
 
 
@@ -60,9 +71,9 @@ def _require_fresh(path: Path) -> None:
         raise BackupError('archive destination or a SQLite sidecar already exists')
 
 
-def _check_file(path: Path) -> None:
+def _check_file(path: Path, limit: int) -> None:
     status = path.lstat()
-    if not stat.S_ISREG(status.st_mode) or not 1 <= status.st_size <= MAX_BACKUP_BYTES:
+    if not stat.S_ISREG(status.st_mode) or not 1 <= status.st_size <= limit:
         raise BackupError('archive input must be a regular, nonempty file within the size limit')
 
 
@@ -110,8 +121,48 @@ def _verify_sqlite(path: Path) -> int:
     return version
 
 
-def _inspect_snapshot(path: Path, *, expected_sha256: str | None = None) -> BackupManifest:
-    _check_file(path)
+def _verify_activity_sqlite(path: Path) -> int:
+    deadline = time.monotonic() + _SQLITE_SECONDS
+    with closing(_open_readonly(path, standalone=True)) as db, closing(sqlite3.connect(':memory:')) as reference:
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if db.execute('PRAGMA application_id').fetchone()[0] != _APPLICATION_ID or version not in (1, 2, 3):
+            raise BackupError('unsupported activity archive schema')
+        for statement in _SCHEMA:
+            if (version == 1 and statement == _ARTIFACT_SCHEMA) or (version < 3 and statement == _EXPERIENCE_SCHEMA):
+                continue
+            reference.execute(statement)
+        if (_schema(db) != _schema(reference) or db.execute('PRAGMA integrity_check(1)').fetchall() != [('ok',)]
+                or db.execute('PRAGMA foreign_key_check').fetchone() is not None):
+            raise BackupError('activity database schema or integrity check failed')
+        inappropriate = db.execute('''SELECT 1 FROM training_publications p JOIN activities a ON a.sequence=p.sequence
+            LEFT JOIN jobs j ON j.run_id=a.run_id AND j.job_id=a.job_id
+            WHERE a.run_id != p.run_id OR a.split IS NOT ? OR j.split IS NOT ?
+               OR j.training_approved IS NOT 1 OR j.terminal_sequence IS NULL OR a.sequence > j.terminal_sequence
+            LIMIT 1''', (Split.TRAIN.value, Split.TRAIN.value)).fetchone()
+        if inappropriate is not None:
+            raise BackupError('activity backup has invalid training provenance')
+        count = size = 0
+        for digest, declared_size, body in db.execute('''SELECT sha256,size,
+                CASE WHEN length(body) <= ? THEN body END FROM blobs''', (MAX_BLOB_BYTES,)):
+            if (time.monotonic() >= deadline or type(body) is not bytes or declared_size != len(body)
+                    or hashlib.sha256(body).hexdigest() != digest):
+                raise BackupError('activity blob integrity check failed')
+            count += 1
+            size += len(body)
+        if db.execute('SELECT id, blob_bytes, blobs FROM usage').fetchall() != [(1, size, count)]:
+            raise BackupError('activity storage counters do not match blobs')
+    return version
+
+
+def _backup_limit(activity: bool) -> int:
+    return MAX_ACTIVITY_BACKUP_BYTES if activity else MAX_BACKUP_BYTES
+
+
+def _inspect_snapshot(path: Path, *, expected_sha256: str | None = None,
+                      activity: bool = False) -> BackupManifest | ActivityBackupManifest:
+    _check_file(path, _backup_limit(activity))
     digest = hashlib.sha256()
     with path.open('rb') as archive:
         header = archive.read(20)
@@ -124,7 +175,8 @@ def _inspect_snapshot(path: Path, *, expected_sha256: str | None = None) -> Back
     sha256 = digest.hexdigest()
     if expected_sha256 is not None and sha256 != expected_sha256:
         raise BackupError('archive SHA-256 does not match the recorded digest')
-    return BackupManifest(sha256, size, _verify_sqlite(path))
+    return (ActivityBackupManifest(sha256, size, _verify_activity_sqlite(path)) if activity
+            else BackupManifest(sha256, size, _verify_sqlite(path)))
 
 
 def _check_digest(value: str) -> None:
@@ -132,21 +184,21 @@ def _check_digest(value: str) -> None:
         raise BackupError('archive verification requires a lowercase SHA-256 digest')
 
 
-def _copy_archive(original: Path, temporary: Path) -> None:
-    _check_file(original)
+def _copy_archive(original: Path, temporary: Path, limit: int) -> None:
+    _check_file(original, limit)
     if any(os.path.lexists(path) for path in _sidecars(original)):
         raise BackupError('archive input has a SQLite sidecar')
     size = 0
     with original.open('rb') as source, _private_file(temporary) as target:
         for block in iter(lambda: source.read(_COPY_BLOCK_BYTES), b''):
             size += len(block)
-            if size > MAX_BACKUP_BYTES:
+            if size > limit:
                 raise BackupError('archive input exceeds the size limit')
             target.write(block)
 
 
-def _sqlite_snapshot(original: Path, temporary: Path) -> None:
-    _check_file(original)
+def _sqlite_snapshot(original: Path, temporary: Path, limit: int) -> None:
+    _check_file(original, limit)
     with _private_file(temporary):
         pass
     deadline = time.monotonic() + _SQLITE_SECONDS
@@ -155,11 +207,11 @@ def _sqlite_snapshot(original: Path, temporary: Path) -> None:
         source.execute('BEGIN')
         page_size = source.execute('PRAGMA page_size').fetchone()[0]
         pages = source.execute('PRAGMA page_count').fetchone()[0]
-        if pages * page_size > MAX_BACKUP_BYTES:
-            raise BackupError('control ledger exceeds the archive size limit')
+        if pages * page_size > limit:
+            raise BackupError('database exceeds the archive size limit')
 
         def check_progress(status, remaining, total):
-            if total * page_size > MAX_BACKUP_BYTES:
+            if total * page_size > limit:
                 raise BackupError('control ledger exceeds the archive size limit')
             if time.monotonic() >= deadline:
                 raise BackupError('SQLite backup exceeded its deadline')
@@ -179,29 +231,30 @@ def _publish(temporary: Path, destination: Path) -> None:
         raise BackupError('archive destination already exists') from None
 
 
-def create_backup(source: str | Path, destination: str | Path) -> BackupManifest:
+def create_backup(source: str | Path, destination: str | Path, *, activity: bool = False) -> BackupManifest | ActivityBackupManifest:
     """Take a consistent SQLite snapshot, including committed WAL content."""
     source_path, destination_path = Path(source).absolute(), Path(destination).absolute()
     with _redacted_errors():
         _require_fresh(destination_path)
         with tempfile.TemporaryDirectory(prefix='.evolution-lab-backup-', dir=destination_path.parent) as stage:
             temporary = Path(stage) / 'snapshot.sqlite'
-            _sqlite_snapshot(source_path, temporary)
-            manifest = _inspect_snapshot(temporary)
+            _sqlite_snapshot(source_path, temporary, _backup_limit(activity))
+            manifest = _inspect_snapshot(temporary, activity=activity)
             _publish(temporary, destination_path)
     return manifest
 
 
-def verify_backup(backup: str | Path, *, expected_sha256: str) -> BackupManifest:
+def verify_backup(backup: str | Path, *, expected_sha256: str, activity: bool = False) -> BackupManifest | ActivityBackupManifest:
     """Verify a bounded copy of an offline archive against a recorded digest."""
     _check_digest(expected_sha256)
     with _redacted_errors(), tempfile.TemporaryDirectory(prefix='evolution-lab-verify-') as stage:
         temporary = Path(stage) / 'snapshot.sqlite'
-        _copy_archive(Path(backup).absolute(), temporary)
-        return _inspect_snapshot(temporary, expected_sha256=expected_sha256)
+        _copy_archive(Path(backup).absolute(), temporary, _backup_limit(activity))
+        return _inspect_snapshot(temporary, expected_sha256=expected_sha256, activity=activity)
 
 
-def restore_backup(backup: str | Path, destination: str | Path, *, expected_sha256: str) -> BackupManifest:
+def restore_backup(backup: str | Path, destination: str | Path, *, expected_sha256: str,
+                   activity: bool = False) -> BackupManifest | ActivityBackupManifest:
     """Verify and publish the exact backup bytes at a fresh destination."""
     _check_digest(expected_sha256)
     source_path, destination_path = Path(backup).absolute(), Path(destination).absolute()
@@ -209,7 +262,7 @@ def restore_backup(backup: str | Path, destination: str | Path, *, expected_sha2
         _require_fresh(destination_path)
         with tempfile.TemporaryDirectory(prefix='.evolution-lab-restore-', dir=destination_path.parent) as stage:
             temporary = Path(stage) / 'snapshot.sqlite'
-            _copy_archive(source_path, temporary)
-            manifest = _inspect_snapshot(temporary, expected_sha256=expected_sha256)
+            _copy_archive(source_path, temporary, _backup_limit(activity))
+            manifest = _inspect_snapshot(temporary, expected_sha256=expected_sha256, activity=activity)
             _publish(temporary, destination_path)
     return manifest
