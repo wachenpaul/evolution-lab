@@ -11,7 +11,7 @@ from evolution_lab.__main__ import main
 from evolution_lab.evaluation import Split, release_training_evidence
 from evolution_lab.evidence import AssessmentPlan, ComparisonPolicy, Failure, Screen, compare_assessment
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
-from evolution_lab.upstream_reports import ExternalCaseOutcome, ExternalSuite, ReportPlan, ReportReceipt, import_report, manifest_sha256
+from evolution_lab.upstream_reports import ExternalCaseOutcome, ExternalSuite, ReportPlan, ReportReceipt, import_report
 
 
 CASES = ('fixture-ambiguous', 'fixture-empty', 'fixture-error', 'fixture-infra', 'fixture-missing', 'fixture-pass', 'fixture-wrong')
@@ -69,9 +69,9 @@ class UpstreamReportTests(unittest.TestCase):
                              '4' * 64, 0, AdmissionBudget(1, 1, 1, 30))
         child = replace(parent, candidate_sha256='8' * 64)
         pairs = AssessmentPlan(parent, child, plan.split, plan.keys(), ComparisonPolicy())
-        receipt = ReportReceipt(plan.sha256, digest(content), manifest_sha256(parent))
+        receipt = ReportReceipt(plan.sha256, digest(content), parent.sha256)
         parent_trials = result.trials(parent, receipt, child=False)
-        child_trials = result.trials(child, replace(receipt, run_manifest_sha256=manifest_sha256(child)), child=True)
+        child_trials = result.trials(child, replace(receipt, run_manifest_sha256=child.sha256), child=True)
         comparison = compare_assessment(pairs, parent_trials + child_trials, Screen(True, True))
         self.assertEqual(comparison.missing_pairs, 1)
         self.assertEqual(comparison.pair_count, 5)

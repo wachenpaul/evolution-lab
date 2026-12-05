@@ -16,7 +16,7 @@ from pathlib import Path
 from threading import Event, Lock
 from typing import Callable
 
-from .run_manifest import MAX_SAFE_INTEGER, RunManifest
+from .run_manifest import MAX_SAFE_INTEGER, RunManifest, encode_run_manifest
 
 
 class ControlError(ValueError):
@@ -260,7 +260,7 @@ class ControlLedger:
             raise ControlError('nonempty manifest required')
         # Only trusted metadata (no credentials or private traces) belongs here.
         try:
-            serialized = _json(manifest)
+            serialized = encode_run_manifest(manifest)
         except (ValueError, TypeError) as exc:
             raise ControlError('invalid manifest') from exc
         if len(serialized.encode()) > 65536:

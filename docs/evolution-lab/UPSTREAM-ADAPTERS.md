@@ -4,7 +4,7 @@
 
 Evolution Lab can read independently generated aggregate reports for SWE-bench and the DGM Polyglot evaluator. The current supported formats come from SWE-bench's schema-2 reporting at commit `02e7a74ffd0b707aab73d203fe87bdc7c76afc8e` and the DGM fork's `polyglot/run_evaluation.py` at commit `a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2`. These adapters consume report JSON. The existing upstream harnesses remain reference implementations. [SWE-bench reporting](https://github.com/SWE-bench/SWE-bench/blob/02e7a74ffd0b707aab73d203fe87bdc7c76afc8e/swebench/harness/reporting.py) · [DGM Polyglot evaluator](https://github.com/jennyzzt/dgm/blob/a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2/polyglot/run_evaluation.py)
 
-A trusted operator exports a `ReportPlan` before evaluation. The plan pins the evaluation split, exact case IDs, reviewed dataset contents, verifier revision and digest, environment digest, and independent approval. The evaluator binds its exact output digest to that plan and run manifest in a `ReportReceipt`. Holdout evidence retains the holdout split through pairing and stays outside the learning projection.
+A trusted operator exports a `ReportPlan` before evaluation. The plan pins the evaluation split, exact case IDs, reviewed dataset contents, verifier revision and digest, environment digest, and independent approval. The evaluator binds its exact output digest to that plan and to the ledger's run manifest digest in a `ReportReceipt`. Holdout evidence retains the holdout split through pairing and stays outside the learning projection.
 
 ```sh
 python -m evolution_lab inspect-upstream-report \

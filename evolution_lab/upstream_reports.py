@@ -7,7 +7,7 @@ read patches, launch their harnesses, download datasets or activate a runtime.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import Enum
 import hashlib
 import json
@@ -161,10 +161,6 @@ class ReportReceipt:
             raise ValueError('report receipt requires exact plan, report and run manifest digests')
 
 
-def manifest_sha256(manifest: RunManifest) -> str:
-    return _digest(_encoded(asdict(manifest)))
-
-
 @dataclass(frozen=True, slots=True)
 class ImportedReport:
     plan: ReportPlan
@@ -183,7 +179,7 @@ class ImportedReport:
                 or manifest.benchmark_suite_sha256 != self.plan.sha256
                 or manifest.environment_sha256 != self.plan.environment_sha256
                 or receipt.plan_sha256 != self.plan.sha256 or receipt.report_sha256 != self.source_sha256
-                or receipt.run_manifest_sha256 != manifest_sha256(manifest)):
+                or receipt.run_manifest_sha256 != manifest.sha256):
             raise ValueError('run manifest and independent receipt must match the reviewed plan and report')
         result = []
         for key, (_, outcome) in zip(self.plan.keys(), self.outcomes, strict=True):

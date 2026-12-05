@@ -39,6 +39,7 @@ class RunManifestTests(unittest.TestCase):
         self.assertEqual(record['budget']['token_limit'], 200)
         self.assertEqual(self.ledger.view('first')['manifest'], record)
         self.assertEqual(first['manifest_hash'], second['manifest_hash'])
+        self.assertEqual(first['manifest_hash'], self.manifest.sha256)
 
     def test_distinct_snapshot_suite_and_profile_produce_distinct_identity(self):
         first = self.create('first', self.manifest)

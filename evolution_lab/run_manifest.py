@@ -6,13 +6,20 @@ not perform preflight, inspect a runtime or authorize a worker.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+import hashlib
+import json
 import re
 
 
 MAX_SAFE_INTEGER = 2**53 - 1
 GIT_COMMIT = re.compile(r'[a-f0-9]{40}')
 SHA256 = re.compile(r'[a-f0-9]{64}')
+
+
+def encode_run_manifest(record: dict) -> str:
+    """Use the stable serialization already stored by the control ledger."""
+    return json.dumps(record, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +48,10 @@ class RunManifest:
     seed: int
     budget: AdmissionBudget
     schema_version: int = field(default=1, init=False)
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(encode_run_manifest(asdict(self)).encode()).hexdigest()
 
     def __post_init__(self):
         if type(self.upstream_commit) is not str or not GIT_COMMIT.fullmatch(self.upstream_commit):
