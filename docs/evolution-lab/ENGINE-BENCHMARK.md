@@ -31,7 +31,7 @@ llama.cpp keeps the n-gram table in system RAM in every profile. It is an input 
 
 - Every file is pinned by URL or Hugging Face commit, size and SHA-256. It is downloaded once into a content-addressed store with eight parallel, resumable ranged requests and verified before use. Profiles link the stored files instead of copying them.
 - The second shard of each Unsloth quantization holds only the n-gram table and is byte-identical for every quantization from UD-IQ1_S to UD-Q4_K_XL. It is stored once. IQ2_M and Q4_K_XL together need 51.3 GB instead of 62.9 GB. With both engines, the total is 52.6 GB.
-- Strata recognizes Qwen4 files only through its family path (`--family qwen4-35b-a3b --model UD-Q4_K_XL` with `--model-path`). Its first start uses the linked files where they are, writes about 27 GB of prepared files into the benchmark folder and builds the MTP draft layer from about 1 GB of tensors that Strata's pinned tools fetch from the official `Qwen/Qwen4-35B-A3B` repository. With its own files, Strata leaves MTP out unless `--mtp on` is given.
+- Strata recognizes Qwen4 files only through its family path (`--family qwen4-35b-a3b --model UD-Q4_K_XL` with `--model-path`). Its first start uses the linked files where they are, writes about 27 GB of prepared files into the benchmark folder and builds the MTP draft layer from about 1 GB of tensors that Strata's pinned tools fetch from the official `Qwen/Qwen4-35B-A3B` repository. With its own files, Strata leaves MTP out unless `--mtp on` is given. Strata checks the free space for the prepared files itself and stops when the drive of the benchmark folder has less than about 30 GB free.
 - All downloads finish before the first measurement. Each profile starts its server once and runs every workload against that one load. Profiles that serve the same files run back to back, so later loads read from the file cache. Each report records its own load time.
 
 ## Workloads and report
@@ -74,4 +74,17 @@ Findings:
 - With 2 to 4 simultaneous requests, llama.cpp with 8 slots decoded each stream at 25 to 40 tokens per second, against about 200 for a single stream. Each decode step took 30 to 40 ms whatever the batch size, and the server log shows no graph reuse during those steps. Eight parallel requests therefore reached only 220 to 270 tokens per second in total. The cause is not confirmed; the `np4` and `t2` profiles narrow it down.
 - The profiles that were meant to hold the n-gram table in VRAM measured nothing different: llama.cpp left the table in host memory, so `all-vram` used exactly as much VRAM as the mapped placement. With all experts in VRAM, the table does not fit into 32 GB. The owner replaced these profiles with the diagnostic ones.
 - Every profile failed the same two checks: both long structured outputs stopped at the 3,072-token limit, most likely because the model thinks first. The limit is now 8,192 tokens.
+
+## Strata on the target (2026-12-05)
+
+The Strata profile ran on its own after the catalog change, with the 8,192-token decode limit. The first start checked the linked files, prepared the model once and loaded it in 175 s in total; the load itself took about 15 s.
+
+| Profile | Valid | Decode tok/s, 1 stream | Aggregate tok/s, c=1 / c=2 / c=4 / c=8 | p95 s, c=8 | Long prompt first output s | VRAM max MiB |
+|---|---|---|---|---|---|---|
+| `strata-q4xl` | 292/292 | 492.9 | 257 / 180 / 242 / 246 | 3.89 | 1.57 | 30,220 |
+
+- Both long structured outputs finished correctly: about 3,300 tokens each, including about 1,200 characters of reasoning, in 6.8 s of client wall time. Qwen4 writes each digit as its own token, so 120 CSV rows take about 2,300 tokens of output.
+- The CSV rows are very predictable, which favors speculative decoding. The rotated sweep of short mixed answers shows a smaller lead: 257 tokens per second at one request, against 218 for Unsloth Studio and 184 for llama.cpp with MTP on the same quantization in the first run.
+- Like Unsloth Studio, Strata did not gain from parallel requests: the total stayed near 250 tokens per second up to eight requests, with a dip at two.
+- The llama.cpp and Unsloth numbers above come from the first run with the 3,072-token limit, so their validity counts are not directly comparable.
 
