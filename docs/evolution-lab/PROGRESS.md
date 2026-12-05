@@ -32,7 +32,7 @@
 - [x] Implemented canonical identity over bounded, already-exported agent file bytes; rejects nonportable paths and collisions, does not read or execute files.
 - [x] 52 tests passed with Python 3.12.14 using `python -m unittest discover -s tests_evolution_lab -v` (20 P0, 25 control, 7 snapshot). Eight simultaneous admission attempts admitted three reservations with a budget of 100 and request cost 30. Other fixtures cover tighter host limits, expired jobs, crash reconciliation, pause/drain/stop and snapshot no-op checks.
 - [x] `python -m pytest -q tests` passed all 22 upstream unit tests in an isolated environment with pytest 9.2.0. The legacy Bash test suite emits a subprocess teardown warning when the asyncio event loop closes. This suite does not validate isolation or process cleanup.
-- [ ] P1 remains partial: no actual Qwen/Docker worker, hard process stop, isolated filesystem exporter, protected evaluator, complete recovery flow or upstream integration. No production safety claim. See CONTROL.md.
+- [ ] P1 acceptance remains partial. See the current evidence and open target and candidate integration checks in the phase table.
 
 ## P1 control invariants
 
@@ -80,7 +80,7 @@
 - Playwright exercised the built React app against the actual loopback API and disposable fixture data. It covered operator access, archive navigation and replay, source-linked summaries, the benchmark factory projection, scheduler adjustment, confirmed stop, keyboard focus, a narrow viewport and dark mode.
 - A Chromium pilot submitted real local HTML forms in the synthetic issue-triage and calendar apps. The harness independently verified both outcomes, confirmed a fresh instance was unaffected, and reset all fixtures.
 - The operator artifact index supports inert previews for declared reports, diffs and PNGs plus exact byte downloads and verified USTAR snapshots. Chromium verified preview and download of the generated synthetic fixture report. Archive tests cover schema migration, digest validation and exclusion of protected artifacts.
-- All 333 Evolution Lab tests passed on Python 3.12.14, including capability sandbox protocol, upstream report parsing, backup and restore checks. The upstream suite passed 22 tests with the existing asyncio subprocess cleanup warning. All five Chromium browser tests passed, including explicit benchmark approval. The generated API contracts matched the backend schema.
+- All 337 Evolution Lab tests passed on Python 3.12.14 with the four opt-in Docker release checks enabled. The upstream suite passed 22 tests with the existing asyncio subprocess cleanup warning. All five Chromium browser tests passed, including explicit benchmark approval. The generated API contracts matched the backend schema.
 - The operator API can control an explicitly prepared managed reference run. Tests covered start, pause, verified resume, idempotent acknowledgement, rejection of unrelated runs and clean service shutdown. Snapshot jobs separately verify the pinned archive after cleanup and respect stop commands across processes.
 - The operator UI and API expose revisioned human decisions for independently validated benchmark drafts and mutation evidence. The capability graph is loaded by a canonical digest and registered engine profiles carry a declared status. Checked-in TypeScript contracts are generated and checked against the offline API schema.
 - The activity archive releases bounded tool metadata only for complete, explicitly approved training traces. The operator Live Session shows pattern findings with publication citations. The API tests cover incomplete traces, authorization and exclusion of raw and held-out content.
@@ -95,13 +95,14 @@
 - Activity backup and restore checks inspect committed WAL state, schema, blob digests, counters and training provenance. Tests restored the training projection with protected activity still excluded and rejected corrupted blobs and injected protected publications. Control ledger backups use their original compatible format.
 - Docker 29.9.2 on the Linux/amd64 development cloud ran the source-built snapshot fixture and isolated declarative tool and skill pilots. The snapshot matched its independently pinned identity. Each capability passed four cases after confirmed cleanup. Tests also rejected malformed output, unapproved operations, wrong program pins and unclear cleanup. The target PC and native candidate execution remain separate acceptance work.
 - The SWE-bench and DGM Polyglot report adapters validate pinned plans, complete case classification, reported counters and cleanup status. Independent run receipts bind the source report and exact candidate manifest before paired evaluation. Synthetic tests cover missing cases, ambiguous failures, unrelated cases, altered evidence and protected splits.
+- The opt-in Docker release checks exercised real scratch fixture builds, snapshot and capability verification, stop before launch and stop after the daemon confirmed a worker was running. A separate worker checked UID, no new privileges, seccomp, capabilities, mount flags and loopback-only networking from inside the container. Closed-run ledger and artifact evidence matched after separate backup and restore.
 
 ## Phase acceptance
 
 | Phase | Status | Open acceptance evidence |
 |---|---|---|
 | P0 | Software probe ready, target deferred | Reproducible target setup, pinned Qwen4 profile, parser and concurrency validation, independently evaluated baseline and measured hardware performance. |
-| P1 | Ledger-bound snapshot and model fixture jobs, Linux workspace exporter and Docker lifecycle verified in software | Candidate scheduler integration with the quiescent exporter, approved target Docker isolation and cleanup, cancellation, recovery and Qwen baseline. |
+| P1 | Ledger-bound fixtures, Linux workspace exporter and actual cloud Docker isolation and stop checks | Candidate scheduler integration with the quiescent exporter, target-host isolation, cleanup and recovery, and Qwen baseline. |
 | P2 | Synthetic coding and browser fixtures and both upstream report adapters verified in software | Sandboxed candidate coding/browser execution and licensed isolated dataset pilots. |
 | P3 | Local control, archive, metrics, source-linked observer and browser application verified with synthetic data | Production event publishers and worker integration, hardware telemetry and target cancellation/concurrency. |
 | P4 | Predeclared staged evaluation, sealed evidence, and revisioned human decisions verified in software | Controlled trials of isolated candidates and the independent locked suite on the target. |
@@ -109,4 +110,4 @@
 | P6 | Versioned deterministic L1–L3 suites and mixed L4–L6 pilot cases verified in software | Broader advanced-tier families and measured calibration of difficulty and costs. |
 | P7 | Curriculum allocation, frontier recommendations, quarantine decisions and approved suite publication verified in software | A controlled adaptive curriculum pilot and independently reviewed additional family generators. |
 | P8 | Capability provenance and reproducible cross-run evidence verified in software | Measured observations from limited authorized comparative experiments. |
-| P9 | Local browser checks, CLI stop request and separate ledger and activity backups verified in software | End-to-end target soak, actual worker cleanup, Windows launch verification and release review. |
+| P9 | Local browser checks, real cloud Docker stop and cleanup, and verified separate backups | End-to-end target soak, Windows launch verification and final release review. |

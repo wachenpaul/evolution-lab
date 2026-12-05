@@ -31,6 +31,16 @@ On that same authorized host run `python -m evolution_lab execute-snapshot-fixtu
 
 The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after confirming that the workspace is quiescent and its descriptor is bound to the approved fixture. The exporter walks only `agent/` using pinned directory and file descriptors. It rejects symlinks, hardlinks, special files, case collisions, mount crossings, unstable files, and depth, count or byte overruns. It emits canonical USTAR bytes for independent inspection via `read_snapshot_archive()`. The capture does not itself verify candidate process cleanup. Tests reproduce mount changes and file edits without a live worker, and the general candidate scheduler must enforce the quiescence precondition before integrating this exporter.
 
+## Docker software release checks
+
+From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to four source-built scratch-image checks.
+
+```sh
+EVOLUTION_LAB_CHECK_DOCKER=1 python -m unittest discover -s tests_evolution_lab -p test_docker_reference_integration.py -v
+```
+
+The tests verify snapshot and capability evidence, cancel before container start and cancel after Docker reports the worker running. They check exact container removal, safe ledger settlement and separate backup and restore. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
+
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v
 ```
