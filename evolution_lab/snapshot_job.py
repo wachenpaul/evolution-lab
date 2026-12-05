@@ -7,6 +7,7 @@ publication and cleanup accounting remain on the trusted side.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
 import hashlib
@@ -18,7 +19,7 @@ from .archive import ActivityArchive, ActivityDraft, ActivityKind, ArchiveError
 from .artifacts import ArtifactInfo, ArtifactKind
 from .control import ControlLedger
 from .evaluation import Check, Evaluation, PublicTask, Split, TrustedCase, Verdict, verify
-from .ledger_fixture import run_ledger_fixture
+from .ledger_fixture import FixtureAdmissionError, run_ledger_fixture
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest, PinnedSandboxImage, SandboxPlan
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome
@@ -35,6 +36,7 @@ class SnapshotJobOutcome(str, Enum):
     CANCELLED = 'cancelled'
     RECOVERY_REQUIRED = 'recovery_required'
     ARCHIVE_ERROR = 'archive_error'
+    ADMISSION_CLOSED = 'admission_closed'
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,16 +66,53 @@ class SnapshotJobResult:
     evaluation: Evaluation | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class SnapshotBatch:
+    """An explicit, immutable list of independent fixture exports."""
+
+    jobs: tuple[SnapshotJob, ...]
+    slots: int
+
+    def __post_init__(self):
+        if (type(self.jobs) is not tuple or not 1 <= len(self.jobs) <= 8 or type(self.slots) is not int
+                or not 1 <= self.slots <= min(4, len(self.jobs)) or any(type(job) is not SnapshotJob for job in self.jobs)
+                or len({job.job_id for job in self.jobs}) != len(self.jobs)
+                or any(job.split is not Split.TRAIN for job in self.jobs)):
+            raise ValueError('snapshot batch requires distinct bounded training jobs and reviewed slots')
+
+    def fingerprint(self, image: PinnedSandboxImage) -> str:
+        descriptor = [1, 'snapshot-batch', self.slots, [job.fingerprint(image) for job in self.jobs]]
+        return hashlib.sha256(json.dumps(descriptor, ensure_ascii=True, separators=(',', ':')).encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotBatchResult:
+    outcomes: tuple[tuple[str, SnapshotJobOutcome], ...]
+
+    @property
+    def outcome(self) -> SnapshotJobOutcome:
+        values = {outcome for _, outcome in self.outcomes}
+        for outcome in (SnapshotJobOutcome.RECOVERY_REQUIRED, SnapshotJobOutcome.ARCHIVE_ERROR, SnapshotJobOutcome.FAILED,
+                        SnapshotJobOutcome.CANCELLED, SnapshotJobOutcome.ADMISSION_CLOSED):
+            if outcome in values:
+                return outcome
+        return SnapshotJobOutcome.VERIFIED
+
+
 def execute_snapshot_job(ledger: ControlLedger, run_id: str, manifest: RunManifest, job: SnapshotJob,
                          approval: FixtureHostApproval, backend: FixtureBackend, *,
-                         archive: ActivityArchive | None = None, cancellation: Event | None = None) -> SnapshotJobResult:
+                         archive: ActivityArchive | None = None, cancellation: Event | None = None,
+                         batch: SnapshotBatch | None = None) -> SnapshotJobResult:
     """Reserve one fixture, require known cleanup, and verify its output independently."""
     if type(manifest) is not RunManifest or type(job) is not SnapshotJob or type(approval) is not FixtureHostApproval:
         raise ValueError('typed run manifest, job and trusted host approval required')
+    if batch is not None and (type(batch) is not SnapshotBatch or job not in batch.jobs or batch.slots != manifest.budget.max_jobs):
+        raise ValueError('snapshot job is not part of the approved batch')
+    fingerprint = batch.fingerprint(approval.image) if batch is not None else job.fingerprint(approval.image)
     case = TrustedCase(job.job_id, job.split, PublicTask('Export the reviewed snapshot.'),
                        (Check('snapshot identity', 'sha256', manifest.candidate_sha256),))
     fixture = run_ledger_fixture(ledger, run_id, manifest, approval, backend, job.request, job_id=job.job_id,
-                                 fingerprint=job.fingerprint(approval.image), wall_seconds=job.wall_seconds,
+                                 fingerprint=fingerprint, wall_seconds=job.wall_seconds,
                                  steps=1, cancellation=cancellation)
     if not fixture.cleanup_confirmed:
         return SnapshotJobResult(SnapshotJobOutcome.RECOVERY_REQUIRED)
@@ -105,3 +144,24 @@ def execute_snapshot_job(ledger: ControlLedger, run_id: str, manifest: RunManife
     job_status = 'COMPLETED' if outcome is SnapshotJobOutcome.VERIFIED else 'FAILED'
     ledger.settle(run_id, job.job_id, outcome=job_status, tokens=0, steps=1, cleanup_verified=True)
     return SnapshotJobResult(outcome, evaluation)
+
+
+def execute_snapshot_batch(ledger: ControlLedger, run_id: str, manifest: RunManifest, batch: SnapshotBatch,
+                           approval: FixtureHostApproval, backend: FixtureBackend, *,
+                           archive: ActivityArchive | None = None, cancellation: Event | None = None) -> SnapshotBatchResult:
+    """Dispatch finitely many predeclared jobs with transactional per-worker admission."""
+    if (type(batch) is not SnapshotBatch or type(manifest) is not RunManifest or type(approval) is not FixtureHostApproval
+            or manifest.budget.max_jobs != batch.slots or manifest.budget.step_limit != len(batch.jobs)
+            or manifest.budget.token_limit < batch.slots or manifest.benchmark_suite_sha256 != batch.fingerprint(approval.image)):
+        raise ValueError('snapshot batch must exactly match reviewed job, step and image pins')
+
+    def work(job: SnapshotJob) -> tuple[str, SnapshotJobOutcome]:
+        try:
+            result = execute_snapshot_job(ledger, run_id, manifest, job, approval, backend, archive=archive,
+                                          cancellation=cancellation, batch=batch)
+        except FixtureAdmissionError:
+            return job.job_id, SnapshotJobOutcome.ADMISSION_CLOSED
+        return job.job_id, result.outcome
+
+    with ThreadPoolExecutor(max_workers=batch.slots, thread_name_prefix='snapshot-fixture') as pool:
+        return SnapshotBatchResult(tuple(pool.map(work, batch.jobs)))

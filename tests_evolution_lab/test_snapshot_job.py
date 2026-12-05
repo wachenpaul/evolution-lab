@@ -1,4 +1,5 @@
 import io
+from dataclasses import replace
 from pathlib import Path
 import tarfile
 import tempfile
@@ -13,7 +14,7 @@ from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage
 from evolution_lab.sandbox_lifecycle import FixtureHostApproval
 from evolution_lab.snapshot_archive import read_snapshot_archive
-from evolution_lab.snapshot_job import SnapshotJob, SnapshotJobOutcome, execute_snapshot_job
+from evolution_lab.snapshot_job import SnapshotBatch, SnapshotJob, SnapshotJobOutcome, execute_snapshot_batch, execute_snapshot_job
 from test_sandbox import IMAGE_ID
 from test_sandbox_lifecycle import FixtureBackend
 
@@ -129,6 +130,26 @@ class SnapshotJobTests(unittest.TestCase):
         self.assertEqual(result.outcome, SnapshotJobOutcome.CANCELLED)
         self.assertEqual(self.ledger.view('run')['state'], 'STOPPING')
         self.assertEqual(self.archive.artifacts('run'), ())
+
+    def test_batch_cannot_admit_queued_jobs_after_the_operator_stop(self):
+        jobs = (self.job, replace(self.job, job_id='second-fixture'))
+        batch = SnapshotBatch(jobs, 2)
+        manifest = replace(self.manifest, benchmark_suite_sha256=batch.fingerprint(self.host.image),
+                           budget=AdmissionBudget(2, 2, 2, 60))
+        view = self.ledger.create('run', manifest=manifest, token_limit=2, step_limit=2, max_jobs=2, wall_seconds=60)
+        view = self.ledger.preflight('run', expected_revision=view['revision'], report_ref=self.host.preflight_report_sha256,
+                                     passed=True)
+        view = self.ledger.command('run', command_id='start', actor='operator', action='start',
+                                   expected_revision=view['revision'], reason='Approved bounded batch')
+        with self.assertRaises(ValueError):
+            execute_snapshot_batch(self.ledger, 'run', manifest, SnapshotBatch(tuple(reversed(jobs)), 2),
+                                   self.host, self.backend)
+        self.ledger.command('run', command_id='stop', actor='operator', action='stop',
+                            expected_revision=view['revision'], confirmed=True, reason='Stop queued work')
+        result = execute_snapshot_batch(self.ledger, 'run', manifest, batch, self.host, self.backend)
+        self.assertEqual(result.outcomes, tuple((job.job_id, SnapshotJobOutcome.ADMISSION_CLOSED) for job in jobs))
+        self.assertEqual(self.backend.calls, [])
+        self.assertEqual(self.ledger.jobs('run'), [])
 
 
 if __name__ == '__main__':

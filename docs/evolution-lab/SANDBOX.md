@@ -25,7 +25,9 @@ On Linux/amd64, `python -m evolution_lab prepare-snapshot-image --context result
 
 On the approved target, build that context with `docker build --platform linux/amd64 --network=none --iidfile results/snapshot-image.id results/snapshot-image`. Review the image contents, full image ID and actual host configuration independently. `python -m evolution_lab snapshot-fixture-spec --image-id IMAGE_ID` prints the expected snapshot identity and the image-bound benchmark digest for the trusted run manifest. Set a single job slot and one step. The ledger must already contain the matching run, successful independent preflight attestation and operator Start before the CLI can contact Docker.
 
-On that same authorized host run `python -m evolution_lab execute-snapshot-fixture --db results/control.db --run RUN_ID --image-id IMAGE_ID --docker-config EMPTY_CONFIG --archive-dir results/activity --confirm-fixture`. Use `--docker-bin` if the approved client lives outside `/usr/bin/docker`. This one-job command reaches `COMPLETED` after successful verification and cleanup. Uncertain cleanup retains the reservation. The software test compiles the reference twice, compares executable digests, verifies the emitted USTAR independently and exercises the operator entry point with synthetic daemon responses. The actual Docker run awaits target acceptance.
+On that same authorized host run `python -m evolution_lab execute-snapshot-fixture --db results/control.db --run RUN_ID --image-id IMAGE_ID --docker-config EMPTY_CONFIG --archive-dir results/activity --confirm-fixture`. Use `--docker-bin` if the approved client lives outside `/usr/bin/docker`. This one-job command reaches `COMPLETED` after successful verification and cleanup. Uncertain cleanup retains the reservation. Software tests compare two builds and exercise independent archive verification with simulated and real cloud Docker. The Windows/WSL2 target has its own acceptance checklist.
+
+`snapshot-batch-spec --image-id IMAGE_ID` prints the plan digest for a fixed two-job snapshot batch, with two slots and two reserved steps. Create and start a run whose independently reviewed manifest matches that plan. Use `execute-snapshot-batch` with the same operator arguments as the single fixture. Each worker reserves its capacity in the ledger before Docker is contacted. Stop closes admission for queued jobs and signals active workers. The batch records each outcome and keeps uncertain reservations for reconciliation.
 
 ## Workspace export after cleanup
 
@@ -33,13 +35,13 @@ The trusted Linux supervisor can use `capture_workspace(workspace_fd)` after con
 
 ## Docker software release checks
 
-From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to five source-built scratch-image checks.
+From an authorized Linux/amd64 development host with the local Docker socket and the static C compiler available, explicitly opt in to six source-built scratch-image checks.
 
 ```sh
 EVOLUTION_LAB_CHECK_DOCKER=1 python -m unittest discover -s tests_evolution_lab -p test_docker_reference_integration.py -v
 ```
 
-The tests verify snapshot and capability evidence, cancel before container start and cancel after Docker reports the worker running. They check exact container removal, safe ledger settlement and separate backup and restore. A paired run verifies improvement between two fixed declarative candidates and confirms that approval requires independent locked evidence. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
+The tests verify single-worker and two-worker snapshot evidence, capability evidence, stop before container start, and a stop while Docker independently observes two workers running in parallel. They check exact container removal, safe ledger settlement and separate backup and restore. A paired run verifies improvement between two fixed declarative candidates and confirms that approval requires independent locked evidence. The guard worker confirms its non-root identity, dropped capabilities, seccomp filtering, no new privileges, read-only root, constrained writable scratch and loopback-only interfaces from inside the container. These checks passed with cloud Docker 29.9.2 and cgroup v2. They exercise fixed benign fixtures and complement the separate target acceptance checks.
 
 ```shell
 python -m unittest discover -s tests_evolution_lab -p test_sandbox.py -v

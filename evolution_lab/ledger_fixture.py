@@ -6,10 +6,14 @@ from dataclasses import asdict, replace
 from threading import Event
 import time
 
-from .control import ControlLedger, WorkerCancellation
+from .control import ControlError, ControlLedger, WorkerCancellation
 from .run_manifest import RunManifest
 from .sandbox import FixtureRequest
 from .sandbox_lifecycle import FixtureBackend, FixtureHostApproval, FixtureLifecycleOutcome, FixtureLifecycleResult, execute_fixture
+
+
+class FixtureAdmissionError(ControlError):
+    """The ledger rejected a reservation before any worker was contacted."""
 
 
 def run_ledger_fixture(ledger: ControlLedger, run_id: str, manifest: RunManifest, approval: FixtureHostApproval,
@@ -23,7 +27,10 @@ def run_ledger_fixture(ledger: ControlLedger, run_id: str, manifest: RunManifest
             or manifest.policy_sha256 != approval.host_policy_sha256
             or manifest.benchmark_suite_sha256 != fingerprint):
         raise ValueError('Docker fixture does not match the recorded run and host approval')
-    ledger.reserve(run_id, job_id, tokens=1, steps=steps, wall_seconds=wall_seconds)
+    try:
+        ledger.reserve(run_id, job_id, tokens=1, steps=steps, wall_seconds=wall_seconds)
+    except ControlError as error:
+        raise FixtureAdmissionError(str(error)) from error
     try:
         fixture = execute_fixture(backend, approval, request, deadline=time.monotonic() + wall_seconds,
                                   cancellation=worker_cancel)

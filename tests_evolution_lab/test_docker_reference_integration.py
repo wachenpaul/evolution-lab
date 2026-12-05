@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, Lock
 import time
 import unittest
 
@@ -29,8 +29,8 @@ from evolution_lab.mutation_reviews import MutationReviewStore, ReviewError
 from evolution_lab.run_manifest import AdmissionBudget, RunManifest
 from evolution_lab.sandbox import FixtureRequest, PinnedSandboxImage, prepare_fixture
 from evolution_lab.sandbox_lifecycle import FixtureHostApproval, FixtureLifecycleOutcome
-from evolution_lab.snapshot_fixture_image import CANDIDATE_SHA256, prepare_image_context, reference_job
-from evolution_lab.snapshot_job import SnapshotJob, SnapshotJobOutcome, execute_snapshot_job
+from evolution_lab.snapshot_fixture_image import CANDIDATE_SHA256, prepare_image_context, reference_batch, reference_job
+from evolution_lab.snapshot_job import SnapshotBatch, SnapshotJob, SnapshotJobOutcome, execute_snapshot_batch, execute_snapshot_job
 
 
 _DGM = 'a565fd2d1dca504ef5104a7cc0f3bdc4ab9b4fd2'
@@ -70,13 +70,16 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
 
     def approved_run(self, run_id, image, job, candidate_sha256, steps):
         inspection = self.backend.inspect_image(image.image_id, deadline=time.monotonic() + 5, cancellation=None)
-        prepare_fixture(image, job.request, inspection)
+        fixtures = job.jobs if type(job) is SnapshotBatch else (job,)
+        slots = job.slots if type(job) is SnapshotBatch else 1
+        for fixture in fixtures:
+            prepare_fixture(image, fixture.request, inspection)
         report_sha = hashlib.sha256(json.dumps(inspection, sort_keys=True).encode()).hexdigest()
         policy_sha = hashlib.sha256((_ROOT / 'evolution_lab' / 'sandbox.py').read_bytes()).hexdigest()
         approval = FixtureHostApproval(image, policy_sha, report_sha)
         manifest = RunManifest(_DGM, candidate_sha256, '0' * 64, '0' * 64, job.fingerprint(image), report_sha,
-                               policy_sha, 0, AdmissionBudget(1, steps, 1, 45))
-        run = self.ledger.create(run_id, manifest=manifest, token_limit=1, step_limit=steps, max_jobs=1, wall_seconds=45)
+                               policy_sha, 0, AdmissionBudget(slots, steps, slots, 45))
+        run = self.ledger.create(run_id, manifest=manifest, token_limit=slots, step_limit=steps, max_jobs=slots, wall_seconds=45)
         run = self.ledger.preflight(run_id, expected_revision=run['revision'], report_ref=report_sha, passed=True)
         self.ledger.command(run_id, action='start', command_id='fixture-start', actor='software-fixture',
                             reason='Explicit opt-in to a fixed repository fixture', expected_revision=run['revision'])
@@ -92,6 +95,22 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
 
     def build_guard(self):
         return self.build('guard', lambda path: build_static_fixture_context(path, FIXTURE_SOURCES / 'guard-fixture' / 'worker.c'))
+
+    def test_snapshot_batch_runs_both_pinned_jobs_through_the_operator_command(self):
+        image = self.build('snapshot-batch', prepare_image_context)
+        batch = reference_batch()
+        self.approved_run('batch', image, batch, CANDIDATE_SHA256, len(batch.jobs))
+        with redirect_stdout(StringIO()) as output:
+            status = main(['execute-snapshot-batch', '--db', str(self.db), '--run', 'batch', '--image-id', image.image_id,
+                           '--docker-bin', str(self.docker), '--docker-config', str(self.config), '--archive-dir',
+                           str(self.archive_path), '--confirm-fixture'])
+        self.assertEqual(status, 0, output.getvalue())
+        report = json.loads(output.getvalue())
+        self.assertEqual(report['state'], 'COMPLETED')
+        self.assertEqual(report['jobs'], [{'id': job.job_id, 'outcome': 'verified'} for job in batch.jobs])
+        records = self.archive.artifacts('batch')
+        self.assertEqual({record.job_id for record in records}, {job.job_id for job in batch.jobs})
+        self.assertEqual({record.snapshot_sha256 for record in records}, {CANDIDATE_SHA256})
 
     def test_snapshot_and_capability_fixtures_with_backup_and_restore(self):
         snapshot_image = self.build('snapshot', prepare_image_context)
@@ -166,39 +185,44 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
         self.assertEqual(fixture.output, b'guard-ok\n')
         self.ledger.settle('inspect-guard', job.job_id, outcome='COMPLETED', tokens=0, steps=1, cleanup_verified=True)
 
-    def test_ledger_stop_cancels_a_worker_confirmed_running_by_the_daemon(self):
+    def test_ledger_stop_cancels_two_workers_confirmed_running_in_parallel_by_the_daemon(self):
         image = self.build_guard()
-        job = SnapshotJob('active-guard', FixtureRequest('guard-wait-v1'), Split.TRAIN, 9)
-        manifest, approval = self.approved_run('active-guard', image, job, '0' * 64, 1)
+        jobs = tuple(SnapshotJob(f'active-guard-{index}', FixtureRequest('guard-wait-v1'), Split.TRAIN, 9) for index in (1, 2))
+        batch = SnapshotBatch(jobs, 2)
+        manifest, approval = self.approved_run('active-guard', image, batch, '0' * 64, 2)
         attached = Event()
+        lock = Lock()
         identifiers = []
 
         class CaptureAttach(LocalDockerBackend):
             def start_attached(backend, identifier, *args, **kwargs):
-                identifiers.append(identifier)
-                attached.set()
+                with lock:
+                    identifiers.append(identifier)
+                    if len(identifiers) == batch.slots:
+                        attached.set()
                 return super().start_attached(identifier, *args, **kwargs)
 
         backend = CaptureAttach(self.docker, self.config)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(execute_snapshot_job, self.ledger, 'active-guard', manifest, job, approval, backend)
+            future = pool.submit(execute_snapshot_batch, self.ledger, 'active-guard', manifest, batch, approval, backend)
             self.assertTrue(attached.wait(5))
-            identifier, = identifiers
             deadline = time.monotonic() + 4
             running = False
             while time.monotonic() < deadline and not future.done():
-                if backend.inspect(identifier, deadline=deadline, cancellation=None)['State']['Running']:
+                if all(backend.inspect(identifier, deadline=deadline, cancellation=None)['State']['Running']
+                       for identifier in identifiers):
                     running = True
                     break
                 time.sleep(.025)
-            self.assertTrue(running, 'independent Docker inspection must see a running worker before stop')
+            self.assertTrue(running, 'Docker must observe both workers running before stop')
             run = self.ledger.view('active-guard')
             self.ledger.command('active-guard', action='stop', command_id='active-stop', actor='software-fixture',
                                 confirmed=True, reason='Stop bounded active fixture', expected_revision=run['revision'])
             result = future.result(timeout=8)
         self.assertEqual(result.outcome, SnapshotJobOutcome.CANCELLED)
-        self.assertFalse(backend.exists(identifier, deadline=time.monotonic() + 5))
-        self.assertEqual(self.ledger.jobs('active-guard')[0]['status'], 'CANCELLED')
+        self.assertEqual(result.outcomes, tuple((job.job_id, SnapshotJobOutcome.CANCELLED) for job in jobs))
+        self.assertFalse(any(backend.exists(identifier, deadline=time.monotonic() + 5) for identifier in identifiers))
+        self.assertEqual([job['status'] for job in self.ledger.jobs('active-guard')], ['CANCELLED', 'CANCELLED'])
         run = self.ledger.view('active-guard')
         self.assertEqual(run['active_or_unknown_jobs'], 0)
         self.assertEqual(self.ledger.acknowledge_idle('active-guard', expected_revision=run['revision'],

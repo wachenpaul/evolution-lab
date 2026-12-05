@@ -79,11 +79,14 @@ def _parser():
     capability_context.add_argument('--context', type=Path, required=True)
     fixture_spec = commands.add_parser('snapshot-fixture-spec', help='print one fixture specification for a pinned image')
     fixture_spec.add_argument('--image-id', required=True)
+    batch_spec = commands.add_parser('snapshot-batch-spec', help='print the fixed snapshot batch specification')
+    batch_spec.add_argument('--image-id', required=True)
     capability_spec = commands.add_parser('capability-fixture-spec', help='print a pinned capability pilot specification')
     capability_spec.add_argument('--image-id', required=True)
     capability_spec.add_argument('--pilot', required=True)
-    for mode in ('snapshot', 'capability'):
-        execution = commands.add_parser(f'execute-{mode}-fixture', help=f'execute one reviewed {mode} fixture for an approved run')
+    for mode, command in (('snapshot', 'execute-snapshot-fixture'), ('capability', 'execute-capability-fixture'),
+                          ('snapshot batch', 'execute-snapshot-batch')):
+        execution = commands.add_parser(command, help=f'execute a reviewed {mode} for an approved run')
         execution.add_argument('--db', type=Path, required=True)
         execution.add_argument('--run', required=True)
         execution.add_argument('--image-id', required=True)
@@ -254,10 +257,17 @@ def _execute_approved_fixture(args):
     run = ledger.view(args.run)
     manifest = dict(run['manifest'])
     image = PinnedSandboxImage(args.image_id)
+    slots = 1
     if args.command == 'execute-capability-fixture':
         from .capability_pilot import execute_capability_pilot, reference_pilot
         job = reference_pilot(args.pilot)
         candidate, steps, execute = job.program.sha256, job.steps, execute_capability_pilot
+    elif args.command == 'execute-snapshot-batch':
+        from .snapshot_fixture_image import CANDIDATE_SHA256, reference_batch
+        from .snapshot_job import execute_snapshot_batch
+        job = reference_batch()
+        candidate, steps, execute = CANDIDATE_SHA256, len(job.jobs), execute_snapshot_batch
+        slots = job.slots
     else:
         from .snapshot_fixture_image import CANDIDATE_SHA256, reference_job
         from .snapshot_job import execute_snapshot_job
@@ -272,7 +282,7 @@ def _execute_approved_fixture(args):
         raise ValueError('Invalid approved fixture manifest') from None
     approval = FixtureHostApproval(image, pinned.policy_sha256, run['preflight_ref'])
     if (run['state'] != 'RUNNING' or job.fingerprint(approval.image) != pinned.benchmark_suite_sha256
-            or pinned.budget.max_jobs != 1 or pinned.budget.step_limit != steps):
+            or pinned.budget.max_jobs != slots or pinned.budget.step_limit != steps):
         raise ValueError('Start the independently approved run bound to this image and fixture')
     backend = LocalDockerBackend(args.docker_bin, args.docker_config)
     archive = ActivityArchive(args.archive_dir) if args.archive_dir is not None else None
@@ -297,7 +307,11 @@ def _execute_approved_fixture(args):
                 if changed['revision'] == run['revision']:
                     raise
     run = ledger.view(args.run)
-    report = {'run_id': args.run, 'job_id': job.job_id, 'outcome': outcome, 'state': run['state']}
+    report = {'run_id': args.run, 'outcome': outcome, 'state': run['state']}
+    if args.command == 'execute-snapshot-batch':
+        report['jobs'] = [{'id': identifier, 'outcome': status.value} for identifier, status in result.outcomes]
+    else:
+        report['job_id'] = job.job_id
     if getattr(result, 'report_sha256', None) is not None:
         report['report_sha256'] = result.report_sha256
     _write(report)
@@ -327,12 +341,17 @@ def main(argv=None):
             from .snapshot_fixture_image import fixture_spec
             _write(fixture_spec(PinnedSandboxImage(args.image_id)))
             return 0
+        if args.command == 'snapshot-batch-spec':
+            from .sandbox import PinnedSandboxImage
+            from .snapshot_fixture_image import batch_spec
+            _write(batch_spec(PinnedSandboxImage(args.image_id)))
+            return 0
         if args.command == 'capability-fixture-spec':
             from .capability_pilot import pilot_spec, reference_pilot
             from .sandbox import PinnedSandboxImage
             _write(pilot_spec(reference_pilot(args.pilot), PinnedSandboxImage(args.image_id)))
             return 0
-        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture'):
+        if args.command in ('execute-snapshot-fixture', 'execute-capability-fixture', 'execute-snapshot-batch'):
             return _execute_approved_fixture(args)
         if args.command == 'api-schema':
             from .api import create_app

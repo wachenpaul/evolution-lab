@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from tarfile import BLOCKSIZE
 
@@ -10,7 +11,7 @@ from .fixture_image import FIXTURE_SOURCES, build_static_fixture_context
 from .sandbox import FixtureRequest, PinnedSandboxImage
 from .snapshot import identify
 from .snapshot_archive import write_snapshot_archive
-from .snapshot_job import SnapshotJob
+from .snapshot_job import SnapshotBatch, SnapshotJob
 
 
 _FILE = ('agent/fixture.txt', b'Fixed Evolution Lab fixture.\n')
@@ -21,11 +22,23 @@ def reference_job() -> SnapshotJob:
     return SnapshotJob('snapshot-fixture-v1', FixtureRequest('snapshot-fixture-v1'), Split.TRAIN, 10)
 
 
+def reference_batch() -> SnapshotBatch:
+    job = reference_job()
+    return SnapshotBatch(tuple(replace(job, job_id=f'snapshot-fixture-{index}') for index in (1, 2)), slots=2)
+
+
 def fixture_spec(image: PinnedSandboxImage) -> dict:
     job = reference_job()
     return {'schema_version': 1, 'job_id': job.job_id, 'image_id': image.image_id,
             'candidate_sha256': CANDIDATE_SHA256, 'benchmark_suite_sha256': job.fingerprint(image),
             'job_wall_seconds': job.wall_seconds}
+
+
+def batch_spec(image: PinnedSandboxImage) -> dict:
+    batch = reference_batch()
+    return {'schema_version': 1, 'jobs': [job.job_id for job in batch.jobs], 'image_id': image.image_id,
+            'candidate_sha256': CANDIDATE_SHA256, 'benchmark_suite_sha256': batch.fingerprint(image),
+            'steps': len(batch.jobs), 'slots': batch.slots, 'job_wall_seconds': batch.jobs[0].wall_seconds}
 
 
 def _array(name: str, data: bytes) -> str:
