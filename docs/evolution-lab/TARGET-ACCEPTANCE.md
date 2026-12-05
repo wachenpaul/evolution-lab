@@ -18,3 +18,12 @@ P0 target verification and P1 runtime acceptance are open. This page records the
 | Export and evaluation | Verify worker exit before capture. Check contained regular-file export against its digest. Evaluate using independent trusted state and compare the parent and child on matched cases, profile and budgets. |
 | Stop and recovery | Exercise real cancellation and cleanup, including timed-out tools, lost workers and restarts. Confirm no duplicate jobs, no reserved-budget loss and no remaining processes after a verified stop. |
 | Review and activation | Keep candidate admission and promotion under human review. Obtain explicit approval for the bounded baseline after the preceding checks. The upstream runner remains a comparison reference. |
+
+## Native coding handoff
+
+The software path has already been exercised with mock model output and cloud Docker. The Windows/WSL2 acceptance run needs its own records for each trust boundary.
+
+1. Prepare one `coding-proposal-spec` tied to the reviewed local Qwen endpoint and recorded profile. Confirm the request budget and retain the returned private draft's digest. Review the exact draft before preparing a candidate image. [Local provider workflow](LOCAL-PROVIDER.md)
+2. Record the reviewed image ID, its source label and the native runtime digest next to the approved `coding-fixture-spec`. Bind the separate execution manifest to the fixture and retain the independent preflight attestation. [Native coding workflow](BENCHMARKS.md)
+3. Record isolation and verified cleanup from the target daemon. Retain the independent verdict and the exact run manifest digest in the operator archive. Use the protected archive for locked cases.
+4. Record Windows launch and shutdown, cross-process Stop, recovery of outstanding reservations and the bounded soak result. Close phase and release gates using the actual target evidence.
