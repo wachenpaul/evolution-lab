@@ -12,8 +12,28 @@ The loop adapts upstream `DGM_outer.py`, `self_improve_step.py` and `coding_agen
 | Agent and evaluation containers, egress proxy, per-job network | `evolution_lab/agent_container.py`, `sandbox/dgm-agent/`, `sandbox/egress-proxy/` |
 | Generation loop, task and self-improvement jobs, keep_better, approval mode | `evolution_lab/dgm_loop.py` |
 | First agent (adapted from upstream) | `initial_evolution_lab/agent/` |
+| Task catalog: statements, starter repositories, hidden checks | `evolution_lab/loop_tasks/` |
+| Evaluation runner inside the container | `sandbox/dgm-agent/evaluate.py` |
 
-A **task job** gives the agent a coding task (`normalize-tags`, `invoice-calculator`, levels L1–L3, train and validation splits) in `/work/task`. Afterwards a container without network runs `task/solution.py` on hidden inputs, and the kernel scores the output. A **self-improvement job** asks Qwen on the trusted side to diagnose a weak train task of the parent. It then lets the parent agent edit its own code in `/work/agent`. The child snapshot goes through the risk check. In `risk_gated` mode, high-risk children are parked for the owner. In `unattended` mode, `--high-risk` decides whether they are parked or run. A child joins the archive only if its score beats its parent's by more than `--noise`.
+A **task job** copies a catalog task's starter repository to `/work/task` and gives the agent the task statement. There are four domains: coding, browser use, application development and long-horizon work. After the session the kernel captures the repository. A container without network then runs the task's driver once per hidden case, each time on a fresh copy of that repository. The container returns only observations; the kernel compares them with the expected results. A task passes only when every hidden case passes.
+
+A **self-improvement job** asks Qwen on the trusted side to diagnose a weak training task of the parent. The diagnosis sees the task statement, the agent's log and the names of the failed hidden cases, never validation tasks. The parent agent then edits its own code in `/work/agent`. The child snapshot goes through the risk check. In `risk_gated` mode, high-risk children are parked for the owner. In `unattended` mode, `--high-risk` decides whether they are parked or run. A child joins the archive only if its share of solved tasks beats its parent's by more than `--noise`. When the two are equal within the noise, a mean share of passed hidden cases that is higher by more than the noise also admits it.
+
+### Task catalog
+
+Each task directory holds:
+
+| Part | Visible to the agent | Purpose |
+|---|---|---|
+| `task.json` | no | id, title, domain, split, timeouts |
+| `statement.md` | yes | complete specification |
+| `repo/` | yes | starter repository with visible example tests |
+| `check.py` | no | generates hidden cases and expected results from the run seed |
+| `driver.py` | no (it runs in the evaluation container) | runs the candidate per case and returns observations |
+| `reference/` | no | complete solution; must pass every case |
+| `mutants/` | no | plausible wrong solutions; each must fail |
+
+Check the catalog with `python -m evolution_lab.loop_tasks check` and list it with `python -m evolution_lab.loop_tasks list`. The self-check runs only our own reference and mutant code, outside a container.
 
 ## First run on the target (WSL, Docker Desktop, Strata)
 
@@ -23,7 +43,7 @@ sudo mkdir -p /srv/el-workspaces
 sudo mount -t tmpfs -o size=64g,noexec,nosuid,nodev,mode=0700 tmpfs /srv/el-workspaces
 sudo chown "$(id -u):$(id -g)" /srv/el-workspaces
 python -m evolution_lab.dgm_loop run --run-dir results/loop/first --workspaces /srv/el-workspaces \
-  --url http://127.0.0.1:PORT/v1 --model MODEL --generations 2 --workers 1 --difficulties L1
+  --url http://127.0.0.1:PORT/v1 --model MODEL --generations 2 --workers 1 [--tasks ID,ID]
 python -m evolution_lab.dgm_loop review --run-dir results/loop/first
 ```
 
