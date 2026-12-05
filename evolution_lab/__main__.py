@@ -105,8 +105,8 @@ def _parser():
         proposal.add_argument('--model', required=True)
         proposal.add_argument('--url', required=True)
         proposal.add_argument('--seed', type=int, default=42)
-        proposal.add_argument('--tokens', type=int, default=2048)
-        proposal.add_argument('--completion-limit', type=int, default=1024)
+        proposal.add_argument('--tokens', type=int, default=65_536)
+        proposal.add_argument('--completion-limit', type=int, default=16_384)
         if command == 'propose-coding-source':
             proposal.add_argument('--db', type=Path, required=True)
             proposal.add_argument('--run', required=True)
@@ -325,7 +325,8 @@ def _prepare_coding_proposal(args):
     ledger = ControlLedger(args.db)
     run = ledger.view(args.run)
     manifest = _read_pinned_manifest(run['manifest'])
-    provider = LocalProvider(plan.endpoint, max_attempts=1, api_key=os.environ.get('EVOLUTION_LAB_LOCAL_API_KEY'))
+    provider = LocalProvider(plan.endpoint, timeout=600, max_attempts=1,
+                             api_key=os.environ.get('EVOLUTION_LAB_LOCAL_API_KEY'))
     result = propose_coding_source(ledger, args.run, manifest, plan, run['preflight_ref'], provider)
     if result.outcome is ProposalOutcome.QUARANTINED:
         result.write_private_source(args.output)

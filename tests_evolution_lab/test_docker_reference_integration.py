@@ -129,8 +129,8 @@ class DockerReferenceIntegrationTests(unittest.TestCase):
     def test_native_coding_candidate_failure_stays_in_protected_archive(self):
         proposal = ProposalPlan(Family.INVOICE_CALCULATOR, 'fixture-model', 42, 100, 50)
         manifest = RunManifest(_DGM, '0' * 64, '0' * 64, '0' * 64, proposal.sha256, '1' * 64, '2' * 64,
-                               proposal.seed, AdmissionBudget(100, 1, 1, 45))
-        run = self.ledger.create('draft', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=45)
+                               proposal.seed, AdmissionBudget(100, 1, 1, 900))
+        run = self.ledger.create('draft', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=900)
         approval = '3' * 64
         run = self.ledger.preflight('draft', expected_revision=run['revision'], report_ref=approval, passed=True)
         self.ledger.command('draft', action='start', command_id='fixture-start', actor='software-fixture',

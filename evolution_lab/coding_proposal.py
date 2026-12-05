@@ -27,7 +27,7 @@ _ENTRY = {Family.NORMALIZE_TAGS: 'tags', Family.INVOICE_CALCULATOR: 'invoice'}
 _TOOL = FunctionTool('submit_source', 'Submit one standalone Python module as source text.',
                      {'type': 'object', 'properties': {'source': {'type': 'string'}}, 'required': ['source'],
                       'additionalProperties': False})
-_WALL = 30
+_WALL = 600
 _PROMPT_VERSION = 1
 
 
@@ -45,7 +45,7 @@ class ProposalPlan:
                 or not self.model.strip() or len(self.model) > 256 or not self.model.isprintable()
                 or type(self.seed) is not int or not 0 <= self.seed < 2**31
                 or type(self.token_limit) is not int or type(self.completion_limit) is not int
-                or not 1 <= self.completion_limit <= min(self.token_limit, 4096) or self.token_limit > 65_536):
+                or not 1 <= self.completion_limit <= self.token_limit):
             raise ValueError('proposal requires a supported public coding family and bounded model request')
         if self.endpoint is not None:
             LocalProvider(self.endpoint, max_attempts=1)

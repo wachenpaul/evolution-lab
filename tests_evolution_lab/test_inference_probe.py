@@ -274,6 +274,14 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(report['profile_metadata'], dict(metadata, provenance='operator_declared'))
             self.assertNotIn(str(profile_path), json.dumps(report))
 
+    def test_profile_metadata_accepts_the_selected_strata_engine(self):
+        metadata = profile_metadata(engine='strata', engine_build='0.1.74')
+        with tempfile.TemporaryDirectory() as directory:
+            profile_path = Path(directory) / 'profile.json'
+            profile_path.write_text(json.dumps(metadata), encoding='utf-8')
+            loaded = p.load_profile_metadata(profile_path, mode='preflight')
+        self.assertEqual(loaded['engine'], 'strata')
+
     def test_profile_metadata_rejects_invalid_values(self):
         invalid = [
             profile_metadata(schema_version=True), profile_metadata(schema_version=2),

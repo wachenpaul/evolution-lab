@@ -48,6 +48,7 @@ class WorkerCancellation(Event):
         return False
 
 
+WORKER_POLL_PATIENCE = 5.0
 TERMINAL = frozenset({'STOPPED', 'COMPLETED', 'FAILED'})
 ACTIVE = ('RUNNING', 'PAUSING', 'DRAINING', 'STOPPING')
 SCHEMA = """
@@ -507,10 +508,15 @@ class ControlLedger:
             return self._view(db, now, reliable, run_id)
 
     def worker_may_continue(self, run_id, job_id):
-        """Fast fail-closed worker poll, independent of the management process."""
+        """Fail-closed worker poll, independent of the management process.
+
+        A ledger that another connection holds locked is waited for up to
+        ``WORKER_POLL_PATIENCE`` seconds, so a brief write never cancels a worker.
+        Any other database error, or a lock that outlasts the patience, stops it.
+        """
         uri = Path(self.path).resolve().as_uri() + '?mode=ro'
         try:
-            with closing(sqlite3.connect(uri, uri=True, timeout=.05)) as db:
+            with closing(sqlite3.connect(uri, uri=True, timeout=WORKER_POLL_PATIENCE)) as db:
                 row = db.execute(
                     'SELECT runs.state, jobs.status FROM runs JOIN jobs ON runs.id=jobs.run_id '
                     'WHERE runs.id=? AND jobs.id=?', (run_id, job_id),

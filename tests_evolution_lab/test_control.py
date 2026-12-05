@@ -306,5 +306,36 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(self.cmd('complete',confirmed=True)['state'],'COMPLETED')
         with self.assertRaises(ControlError): self.cmd('start')
 
+    def test_worker_poll_waits_out_a_brief_ledger_lock(self):
+        self.start(); self.reserve()
+        locked, release = threading.Event(), threading.Event()
+
+        def hold():
+            holder = sqlite3.connect(self.path, isolation_level=None)
+            holder.execute('BEGIN EXCLUSIVE')
+            locked.set(); release.wait(5)
+            holder.execute('COMMIT'); holder.close()
+
+        thread = threading.Thread(target=hold); thread.start()
+        self.assertTrue(locked.wait(5))
+        threading.Timer(.3, release.set).start()
+        self.assertTrue(self.ledger.worker_may_continue('r', 'j'))
+        thread.join(5)
+
+    def test_worker_poll_stops_on_a_lasting_lock_or_a_stop(self):
+        from evolution_lab import control
+        self.start(); self.reserve()
+        holder = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(holder.close)
+        holder.execute('BEGIN EXCLUSIVE')
+        original = control.WORKER_POLL_PATIENCE
+        control.WORKER_POLL_PATIENCE = .1
+        self.addCleanup(setattr, control, 'WORKER_POLL_PATIENCE', original)
+        self.assertFalse(self.ledger.worker_may_continue('r', 'j'))
+        holder.execute('COMMIT')
+        self.assertTrue(self.ledger.worker_may_continue('r', 'j'))
+        self.cmd('stop', confirmed=True)
+        self.assertFalse(self.ledger.worker_may_continue('r', 'j'))
+
 
 if __name__ == '__main__': unittest.main()

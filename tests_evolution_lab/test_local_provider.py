@@ -168,12 +168,12 @@ class LocalProviderTests(unittest.TestCase):
         self.server.mode = 'coding_proposal'
         plan = ProposalPlan(Family.INVOICE_CALCULATOR, MODEL, 42, 100, 50, self.url)
         manifest = RunManifest('1' * 40, '1' * 64, '2' * 64, '3' * 64, plan.sha256, '4' * 64,
-                               '5' * 64, plan.seed, AdmissionBudget(100, 1, 1, 60))
+                               '5' * 64, plan.seed, AdmissionBudget(100, 1, 1, 900))
         with TemporaryDirectory() as work:
             db = Path(work) / 'ledger.db'
             source = Path(work) / 'review.py'
             ledger = ControlLedger(db)
-            view = ledger.create('run', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=60)
+            view = ledger.create('run', manifest=manifest, token_limit=100, step_limit=1, max_jobs=1, wall_seconds=900)
             approved = '6' * 64
             view = ledger.preflight('run', expected_revision=view['revision'], report_ref=approved, passed=True)
             ledger.command('run', action='start', command_id='start', actor='reviewer',

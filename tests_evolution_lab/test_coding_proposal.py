@@ -19,12 +19,19 @@ class ProposalTests(unittest.TestCase):
         self.ledger = ControlLedger(self.root / 'ledger.db')
         self.plan = ProposalPlan(Family.INVOICE_CALCULATOR, 'test-model', 42, 500, 300)
         self.manifest = RunManifest('1' * 40, '1' * 64, '2' * 64, '3' * 64, self.plan.sha256, '4' * 64,
-                                    '5' * 64, self.plan.seed, AdmissionBudget(500, 1, 1, 60))
-        view = self.ledger.create('run', manifest=self.manifest, token_limit=500, step_limit=1, max_jobs=1, wall_seconds=60)
+                                    '5' * 64, self.plan.seed, AdmissionBudget(500, 1, 1, 900))
+        view = self.ledger.create('run', manifest=self.manifest, token_limit=500, step_limit=1, max_jobs=1, wall_seconds=900)
         self.approval_sha = '6' * 64
         view = self.ledger.preflight('run', expected_revision=view['revision'], report_ref=self.approval_sha, passed=True)
         self.ledger.command('run', action='start', command_id='start', actor='reviewer',
                             reason='Approved synthetic model fixture', expected_revision=view['revision'])
+
+    def test_plan_allows_long_thinking_answers(self):
+        plan = ProposalPlan(Family.INVOICE_CALCULATOR, 'test-model', 42, 65_536, 16_384)
+        self.assertEqual(plan.specification()['completion_limit'], 16_384)
+        self.assertEqual(plan.specification()['job_wall_seconds'], 600)
+        with self.assertRaises(ValueError):
+            ProposalPlan(Family.INVOICE_CALCULATOR, 'test-model', 42, 1_000, 1_001)
 
     def propose(self, response):
         requests = []
