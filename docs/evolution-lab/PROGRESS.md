@@ -130,4 +130,6 @@
 
 - [x] Model channel, judge, risk rules, agent and proxy images, a first agent adapted from upstream, task and self-improvement jobs, keep_better archive, approval modes and a resumable CLI. See [DGM-LOOP](DGM-LOOP.md).
 - [x] Software smoke run with a fake model and local stand-ins for the containers covered the task job, scoring, self-improvement, diff, risk check and archive decision.
+- [x] Hand-built task catalog replaces the generated families: 12 tasks, three per domain (coding, browser use, application development, long-horizon), split by task into training and validation. Each task has a public statement and starter repository, a hidden check with dozens (browser, app) to hundreds (coding, long-horizon) of cases, a reference and mutants. `python -m evolution_lab.loop_tasks check` passed for every task on seed 1, with the reference at 100 % and the starter and every mutant failing; most tasks also on seeds 2 and 3. A full self-check takes 4 to 16 minutes per task here.
+- [ ] Not verified: the evaluation runner inside the real container image, browser and app timing under the target's load, and a self-check of every task on seeds 2 and 3.
 - [ ] First run on the target with Docker Desktop and Qwen via Strata.
