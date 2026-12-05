@@ -17,12 +17,17 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\benchmark-engines.ps1 -Profiles llamacpp-q4xl-unsloth-mtp2
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\benchmark-engines.ps1 -Command serve
+    Serves the selected profile (default strata-q4xl) on 127.0.0.1:8080 for the DGM loop until Ctrl+C.
 #>
 param(
     [string] $Root = (Join-Path $env:LOCALAPPDATA "EvolutionLab\engine-bench"),
     [string[]] $Profiles = @(),
-    [ValidateSet("plan", "download", "run")]
-    [string] $Command = "run"
+    [ValidateSet("plan", "download", "run", "serve")]
+    [string] $Command = "run",
+    [int] $Port = 8080
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,6 +80,10 @@ $env:PYTHONUTF8 = "1"
 $Arguments = @("run", "--no-project", "--python", "3.12", "--", "python", "-m", "evolution_lab.engine_bench",
                $Command, "--root", $Root)
 if ($Command -eq "run") { $Arguments += "--confirm-bakeoff" }
+if ($Command -eq "serve") {
+    if ($Profiles.Count -eq 0) { $Profiles = @("strata-q4xl") }   # owner's engine selection, 2026-12-05
+    $Arguments += @("--port", "$Port")
+}
 foreach ($Name in $Profiles) { $Arguments += @("--profile", $Name) }
 
 Push-Location -LiteralPath $Repo

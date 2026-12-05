@@ -52,7 +52,8 @@ case "${1:-}" in
         if found=$(model 2>/dev/null); then
             echo "    model: $found"
         else
-            echo "    Strata does not answer. Start Strata with the Qwen profile before 'loop.sh start'."
+            echo "    Strata does not answer. Before 'loop.sh start', run in Windows PowerShell from the repository:"
+            echo "    powershell -ExecutionPolicy Bypass -File scripts\\benchmark-engines.ps1 -Command serve"
         fi
         mkdir -p "$RUNS" "$DATA"
         echo "Ready."
@@ -61,7 +62,9 @@ case "${1:-}" in
         run=${2:?run name, e.g. first}
         shift 2
         mount_workspaces
-        found=$(model) || fail "Strata does not answer at $URL; start it first (or set STRATA_PORT)"
+        found=$(model 2>/dev/null) || fail "Strata does not answer at $URL. Start it in Windows PowerShell with
+    powershell -ExecutionPolicy Bypass -File scripts\\benchmark-engines.ps1 -Command serve
+and keep that window open (or set STRATA_PORT for another port)."
         mkdir -p "$RUNS"
         rm -f "$RUNS/$run/STOP"
         echo "Run $RUNS/$run with model $found"

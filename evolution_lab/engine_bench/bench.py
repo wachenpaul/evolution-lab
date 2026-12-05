@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -228,6 +229,11 @@ def order_profiles(profiles: list[Profile]) -> list[Profile]:
     return [profile for group in groups.values() for profile in group]
 
 
+def _wait_for_interrupt() -> None:
+    while True:
+        time.sleep(3600)
+
+
 class Benchmark:
     def __init__(self, catalog: Catalog, root: Path, results: Path, *, profiles: list[Profile],
                  workloads: Workloads, gpu, log=print, environ=None, system_dir: Path | None = None,
@@ -347,7 +353,8 @@ class Benchmark:
         return self.store.materialize(self.root / 'models' / profile.id,
                                       {path: self.catalog.files[name] for path, name in profile.layout.items()})
 
-    def run_profile(self, profile: Profile) -> dict:
+    def server(self, profile: Profile, log_path: Path) -> tuple[EngineServer, list[str]]:
+        """The profile's server with the benchmark's own engine install, data folder and model links."""
         engine = self.catalog.engines[profile.engine]
         model_dir = self.model_dir(profile)
         verify_remote_code(profile, model_dir)
@@ -359,11 +366,40 @@ class Benchmark:
         executable = str(location if external else location.joinpath(*PurePosixPath(engine.install.binary).parts))
         argv = [executable, *render(profile.args[1:], values)]
         stop = [executable, *render(profile.stop_args[1:], values)] if profile.stop_args else None
+        return EngineServer(argv, port=profile.port, model=profile.served_model, stop_argv=stop,
+                            api_key_pattern=profile.api_key_pattern, env=engine_environment(engine, values),
+                            cwd=Path(values['engine']), log_path=log_path), argv
+
+    def serve(self, profile: Profile, port: int, wait=None) -> int:
+        """Start one profile on ``port`` for the DGM loop and keep it running until Ctrl+C."""
+        self.profiles = [profile]
+        self.results.mkdir(parents=True, exist_ok=True)
+        self.preflight()
+        self.download()
+        self.install()
+        if not self.profiles:
+            raise BenchError(f'{profile.id} cannot run: ' + '; '.join(self.skipped.values()))
+        served = replace(profile, port=port)
+        server, _ = self.server(served, self.results / f'serve-{profile.id}.log')
+        self.log(f'Starting {profile.id} on 127.0.0.1:{port}')
+        server.start()
+        try:
+            seconds = server.wait_ready(profile.ready_timeout_s)
+            self.log(f'Ready after {seconds:.0f} s: {server.url} serves {server.served_model}. '
+                     'Leave this window open; Ctrl+C stops the server.')
+            (wait or _wait_for_interrupt)()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.log('Stopping the server')
+            server.stop()
+        return 0
+
+    def run_profile(self, profile: Profile) -> dict:
+        engine = self.catalog.engines[profile.engine]
+        server, argv = self.server(profile, self.results / f'{profile.id}.log')
         baseline = self.gpu.read()
         baseline_mib = None if baseline is None else baseline.memory_used_mib
-        server = EngineServer(argv, port=profile.port, model=profile.served_model, stop_argv=stop,
-                              api_key_pattern=profile.api_key_pattern, env=engine_environment(engine, values),
-                              cwd=Path(values['engine']), log_path=self.results / f'{profile.id}.log')
         report = {'profile': profile.id, 'engine': engine.name,
                   'engine_version': self.engine_versions.get(engine.name, engine.version),
                   'description': profile.description, 'argv': argv,
@@ -444,7 +480,7 @@ def summary_markdown(reports: list[dict], environment: dict, skipped: dict[str, 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='python -m evolution_lab.engine_bench', description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=['plan', 'download', 'run'])
+    parser.add_argument('command', choices=['plan', 'download', 'run', 'serve'])
     parser.add_argument('--catalog', type=Path, default=DEFAULT_CATALOG)
     parser.add_argument('--root', type=Path, default=default_root())
     parser.add_argument('--results', type=Path, default=Path('results') / 'engine-bench')
@@ -452,6 +488,7 @@ def main(argv=None) -> int:
     parser.add_argument('--nvidia-smi', default='nvidia-smi')
     parser.add_argument('--repeats', type=int, default=3,
                         help='sweep repeats, 1–3 (default 3, as the target acceptance requires)')
+    parser.add_argument('--port', type=int, default=8080, help='serve: local port (default 8080, as the DGM loop expects)')
     parser.add_argument('--confirm-bakeoff', action='store_true', help='required for run: starts engines and sends '
                         'model requests')
     args = parser.parse_args(argv)
@@ -474,12 +511,16 @@ def main(argv=None) -> int:
         if args.command == 'download':
             bench.download()
             return 0
+        if args.command == 'serve':
+            if len(profiles) != 1 or not args.profile:
+                parser.error('serve takes exactly one --profile, e.g. --profile strata-q4xl')
+            return bench.serve(profiles[0], args.port)
         if not args.confirm_bakeoff:
             parser.error('run starts engines and sends model requests; pass --confirm-bakeoff')
         reports = bench.run()
         print((bench.results / 'summary.md').read_text(encoding='utf-8'))
         print(f'Reports: {bench.results.resolve()}')
         return 0 if all('error' not in report for report in reports) and not bench.skipped else 3
-    except (BenchError, CatalogError, StoreError, InstallError) as error:
+    except (BenchError, CatalogError, StoreError, InstallError, ServerError) as error:
         print(f'engine benchmark stopped: {error}', file=sys.stderr)
         return 2

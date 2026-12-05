@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+import urllib.request
 
 from evolution_lab.engine_bench.bench import (BenchError, Benchmark, main, order_profiles, stop_running_instance,
                                               verify_remote_code)
@@ -134,6 +135,22 @@ class BenchmarkTests(unittest.TestCase):
                          WEIGHTS)
         with self.assertRaises(FileExistsError):
             bench.run()
+
+    def test_serve_keeps_one_profile_on_the_requested_port_until_interrupted(self):
+        catalog = self.catalog([profile('served', free_port(), '--load-seconds', '0.1')])
+        bench = self.bench(catalog)
+        port = free_port()
+        answers = []
+
+        def wait():
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/v1/models', timeout=10) as response:
+                answers.append(json.load(response)['data'][0]['id'])
+            raise KeyboardInterrupt
+
+        self.assertEqual(bench.serve(catalog.profile('served'), port, wait=wait), 0)
+        self.assertEqual(answers, ['qwen4-35b-a3b-fake'])
+        with self.assertRaises(OSError):
+            urllib.request.urlopen(f'http://127.0.0.1:{port}/v1/models', timeout=2)
 
     def test_missing_reference_and_runtime_libraries_skip_profiles_with_reasons(self):
         system = self.root / 'System32'

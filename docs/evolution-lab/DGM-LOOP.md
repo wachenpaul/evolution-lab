@@ -39,6 +39,19 @@ Check the catalog with `python -m evolution_lab.loop_tasks check` and list it wi
 
 After stage 1 (`scripts\windows-acceptance.ps1`), `scripts/wsl/loop.sh` runs everything as root in the `EvolutionLab` distribution. Runs live in `/opt/evolution-lab/loop-runs`, outside the checkout, so re-provisioning never removes them.
 
+Strata serves the model on Windows. Start it in its own PowerShell window from the repository and leave the window open:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\benchmark-engines.ps1 -Command serve
+```
+
+- **What `serve` uses:** the benchmark's own Strata install, data folder and model links with the `strata-q4xl` flags.
+- **Port:** the server answers on `127.0.0.1:8080`; `-Port` changes it.
+- **Startup:** a Strata instance that is already running is stopped first. The model loads in about 15 s once it has been prepared.
+- **Stopping:** Ctrl+C stops the server.
+
+The loop is then driven from WSL:
+
 ```powershell
 wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh prepare
 wsl -d EvolutionLab -u root -- bash /opt/evolution-lab/repo/scripts/wsl/loop.sh start first --generations 2 --workers 1 --tasks regex-engine,ledger-balance
