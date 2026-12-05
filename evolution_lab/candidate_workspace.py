@@ -263,8 +263,8 @@ class WorkspaceRoot:
             for descriptor in opened:
                 os.close(descriptor)
 
-    def capture(self, workspace: PreparedWorkspace, *, skipped: list[str] | None = None) -> bytes:
-        """Capture agent/ as canonical USTAR. Call only after verified worker removal."""
+    def capture(self, workspace: PreparedWorkspace, *, skipped: list[str] | None = None, top: str = 'agent') -> bytes:
+        """Capture agent/ (or another top directory) as canonical USTAR. Call only after verified worker removal."""
         if type(workspace) is not PreparedWorkspace:
             raise WorkspaceError('typed prepared workspace required')
         with self._lock:
@@ -277,7 +277,7 @@ class WorkspaceRoot:
                 raise WorkspaceError('job workspace disappeared before capture') from None
             if (named.st_dev, named.st_ino) != (pinned.st_dev, pinned.st_ino):
                 raise WorkspaceError('job workspace was replaced before capture')
-        return capture_workspace(workspace.descriptor, limits=self._limits, skipped=skipped)
+        return capture_workspace(workspace.descriptor, limits=self._limits, skipped=skipped, top=top)
 
     def discard(self, workspace: PreparedWorkspace) -> bool:
         """Remove a job directory. Call only after verified worker removal."""

@@ -72,15 +72,16 @@ def _read_file(reference: int, info: os.stat_result) -> bytes:
 
 
 def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(),
-                      skipped: list[str] | None = None) -> bytes:
-    """Capture files and links from an explicit agent/ tree without resolving links.
+                      skipped: list[str] | None = None, top: str = 'agent') -> bytes:
+    """Capture files and links from an explicit top tree (agent/ by default) without resolving links.
 
     Regular files are read whatever their link count; links are recorded as
     target text. Entries a snapshot cannot hold (special files, names or link
     targets that are not UTF-8) are left out and listed in ``skipped``.
     """
     if (type(workspace_fd) is not int or workspace_fd < 0 or type(limits) is not ExportLimits
-            or not hasattr(os, 'O_PATH') or (skipped is not None and type(skipped) is not list)):
+            or not hasattr(os, 'O_PATH') or (skipped is not None and type(skipped) is not list)
+            or type(top) is not str or not storable_name(top)):
         raise SnapshotError('workspace export requires a trusted Linux directory descriptor and typed limits')
     reference_flags = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -112,8 +113,8 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
             if _signature(os.fstat(reference)) != _signature(initial):
                 raise SnapshotError('snapshot directory changed during capture')
             return
-        if relative == 'agent':
-            raise SnapshotError('agent/ must be a directory')
+        if relative == top:
+            raise SnapshotError(f'{top}/ must be a directory')
         if stat.S_ISLNK(initial.st_mode):
             target = os.readlink(name, dir_fd=directory)
             if _signature(os.stat(name, dir_fd=directory, follow_symlinks=False)) != _signature(initial):
@@ -141,8 +142,8 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
         if not stat.S_ISDIR(os.fstat(workspace_fd).st_mode):
             raise SnapshotError('workspace descriptor must be a directory')
         root_mount = _mount_id(workspace_fd)
-        with _owned_fd(os.open('agent', reference_flags, dir_fd=workspace_fd)) as root:
-            walk(root, 'agent', 0, workspace_fd, 'agent')
+        with _owned_fd(os.open(top, reference_flags, dir_fd=workspace_fd)) as root:
+            walk(root, top, 0, workspace_fd, top)
         return write_snapshot_archive(tuple(files), links=tuple(links), executable=frozenset(executable))
     except OSError:
         raise SnapshotError('workspace could not be captured safely') from None

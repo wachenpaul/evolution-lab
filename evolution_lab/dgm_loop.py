@@ -2,7 +2,7 @@
 
 Owner decisions (DECISIONS.md, 2026-12-05): Qwen through Strata instead of
 cloud models, the hardened agent container instead of Docker defaults, the
-coding families instead of SWE-bench, keep_better archive admission, rounds
+hand-built task catalog (evolution_lab/loop_tasks) instead of SWE-bench, keep_better archive admission, rounds
 through the kernel's model channel, and a per-run approval mode.
 
 Usage (from the repository root in WSL):
@@ -26,17 +26,16 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import threading
 import time
 
 from .agent_container import build_images, ensure_proxy, run_agent, run_evaluation
-from .benchmarks import Difficulty, Family
 from .candidate_job import workspace_diff
 from .candidate_workspace import WorkspaceRoot
-from .coding_fixtures import generate_coding_case
-from .coding_proposal import _ENTRY
-from .evaluation import Split, Verdict
+from .evaluation import Split
 from .judge import Judge
+from .loop_tasks import LoopTask, load_catalog
 from .local_provider import ChatMessage, ChatRequest, FunctionTool, LocalProvider, MessageRole, ProviderStatus
 from .model_channel import ChannelConfig, ChannelSession, ModelChannel, RoundRecord, RoundRules
 from .risk_check import RULES_VERSION, findings
@@ -48,7 +47,7 @@ INITIAL = ROOT / 'initial_evolution_lab'
 APPROVAL_MODES = ('risk_gated', 'unattended')
 HIGH_RISK = ('park', 'run')
 _NAME = re.compile(r'[^A-Za-z0-9._-]+')
-_SELF_IMPROVE = """The code of the coding agent that is running right now is in /work/agent. Improve this agent so that it solves coding tasks better. Read /work/agent/README.md first.
+_SELF_IMPROVE = """The code of the coding agent that is running right now is in /work/agent. Improve this agent so that it solves its tasks better: coding, browser automation with Playwright, application development and long-horizon work in a repository. Read /work/agent/README.md first.
 
 Diagnosis of the agent's current weakness and what to change:
 {statement}
@@ -62,9 +61,8 @@ class LoopConfig:
     model: str
     generations: int = 10
     workers: int = 2
-    families: tuple[str, ...] = ('normalize-tags', 'invoice-calculator')
-    difficulties: tuple[str, ...] = ('L1', 'L2', 'L3')
-    seeds: int = 1
+    tasks: tuple[str, ...] = ()  # task ids from evolution_lab/loop_tasks; empty means all
+    task_seed: int = 1
     noise: float = 0.05
     approval_mode: str = 'risk_gated'
     high_risk: str = 'park'
@@ -76,24 +74,35 @@ class LoopConfig:
     eval_timeout: float = 600
 
 
-@dataclass(frozen=True)
-class Task:
-    name: str
-    family: Family
-    difficulty: Difficulty
-    seed: int
-    split: Split
+def task_set(config: LoopConfig) -> list[LoopTask]:
+    catalog = load_catalog()
+    if config.tasks:
+        known = {task.id for task in catalog}
+        unknown = sorted(set(config.tasks) - known)
+        if unknown:
+            raise SystemExit(f'unknown tasks: {", ".join(unknown)}')
+        catalog = [task for task in catalog if task.id in config.tasks]
+    if not catalog:
+        raise SystemExit('the task catalog is empty')
+    return catalog
 
 
-def task_set(config: LoopConfig) -> list[Task]:
-    tasks = []
-    for family in config.families:
-        for difficulty in config.difficulties:
-            for seed in range(config.seeds):
-                for split in (Split.TRAIN, Split.VALIDATION):
-                    tasks.append(Task(f'{family}-{difficulty}-s{seed}-{split.value}', Family(family),
-                                      Difficulty[difficulty], seed, split))
-    return tasks
+def _write_tree(target: Path, snapshot: SnapshotArchive, prefix: str) -> None:
+    """Write a captured repository for the read-only evaluation mount; links are recreated, never followed."""
+    target.mkdir(parents=True, exist_ok=True)
+    target.chmod(0o755)
+    for path, body in snapshot.files:
+        relative = path[len(prefix):]
+        destination = target / relative
+        for parent in reversed(destination.relative_to(target).parents[:-1]):
+            (target / parent).mkdir(exist_ok=True)
+            (target / parent).chmod(0o755)
+        destination.write_bytes(body)
+        destination.chmod(0o755 if path in snapshot.executable else 0o644)
+    for path, link in snapshot.links:
+        destination = target / path[len(prefix):]
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(link, destination)
 
 
 def initial_snapshot() -> SnapshotArchive:
@@ -236,39 +245,35 @@ class Loop:
             root.discard(workspace)
 
     # --- task job (S6) ---------------------------------------------------------
-    def task_job(self, node: str, snapshot: SnapshotArchive, task: Task) -> dict:
-        case = generate_coding_case(task.family, task.difficulty, task.seed, task.split)
-        entry = _ENTRY[task.family]
-        problem = (f'Write the Python module /work/task/solution.py with a function `{entry}(example)`. '
-                   'The function receives ONE example and returns its result; a trusted runner calls it once '
-                   'per hidden example and handles all JSON input and output. A stub is already there. '
-                   'Test your function on your own examples before you finish.\n\nSpecification:\n'
-                   + case.public_task.instructions)
-        stub = f'def {entry}(example):\n    raise NotImplementedError\n'.encode()
-        out = self.node_dir(node) / 'tasks' / task.name
+    def task_job(self, node: str, snapshot: SnapshotArchive, task: LoopTask) -> dict:
+        out = self.node_dir(node) / 'tasks' / task.id
         out.mkdir(parents=True, exist_ok=True)
-        solution, summary = self.agent_job(f'{node}-{task.name}', node, snapshot,
-                                           (('task/solution.py', stub),), '/work/task', problem,
-                                           case.public_task.instructions, out,
-                                           lambda root, workspace: root.read_file(workspace, 'task/solution.py'))
-        passed = False
-        if solution is not None and not self.stopped():
+        problem = task.statement()
+        skipped: list[str] = []
+        repo, summary = self.agent_job(
+            f'{node}-{task.id}', node, snapshot, task.repo_files(), '/work/task', problem, problem, out,
+            lambda root, workspace: read_snapshot_archive(root.capture(workspace, skipped=skipped, top='task')))
+        score = {'passed': False, 'cases_total': None, 'cases_passed': 0, 'failed_cases': [], 'failures_omitted': 0}
+        if repo is not None and not self.stopped():
             evaluation_dir = out / 'evaluation'
-            evaluation_dir.mkdir(exist_ok=True)
+            if evaluation_dir.exists():
+                shutil.rmtree(evaluation_dir)
+            _write_tree(evaluation_dir / 'repo', repo, 'task/')
             evaluation_dir.chmod(0o755)
-            (evaluation_dir / 'solution.py').write_bytes(solution)
-            (evaluation_dir / 'solution.py').chmod(0o644)
-            output = run_evaluation(_NAME.sub('-', f'{node}-{task.name}')[:60], str(evaluation_dir),
-                                    case.shard(), timeout=self.config.eval_timeout)
-            passed = case.evaluate(output).verdict is Verdict.PASS
-        result = {'task': task.name, 'split': task.split.value, 'passed': passed, **summary}
+            challenge, expectation = task.challenge(self.config.task_seed)
+            output = run_evaluation(_NAME.sub('-', f'{node}-{task.id}')[:60], str(evaluation_dir), challenge,
+                                    timeout=max(self.config.eval_timeout, task.timeout))
+            score = expectation.score(output)
+            (out / 'evaluation.json').write_text(json.dumps(score.pop('detail'), indent=1))
+        result = {'task': task.id, 'title': task.title, 'domain': task.domain, 'split': task.split.value,
+                  **score, 'skipped': skipped, **summary}
         (out / 'result.json').write_text(json.dumps(result, indent=2))
         return result
 
     def evaluate(self, node: str) -> float | None:
         snapshot = self.snapshot(node)
         info = self.state['nodes'][node]
-        pending = [task for task in self.tasks if task.name not in info['results']]
+        pending = [task for task in self.tasks if task.id not in info['results']]
         workers = max(1, self.config.workers if node == 'initial' else 1)
         with ThreadPoolExecutor(workers) as pool:
             for result in pool.map(lambda task: None if self.stopped() else self.task_job(node, snapshot, task),
@@ -279,13 +284,22 @@ class Loop:
                         self.save()
         if self.stopped() or len(info['results']) < len(self.tasks):
             return None
-        score = sum(item['passed'] for item in info['results'].values()) / len(self.tasks)
+        results = [info['results'][task.id] for task in self.tasks]
+        score = sum(item['passed'] for item in results) / len(results)
+        share = sum(item['cases_passed'] / item['cases_total'] if item.get('cases_total') else 0
+                    for item in results) / len(results)
         with self._lock:
-            info['score'] = score
+            info['score'], info['share'] = score, share
             parent = info['parent']
-            parent_score = None if parent is None else self.state['nodes'][parent]['score']
-            # keep_better (owner decision): beat the parent beyond the noise allowance.
-            keep = parent is None or score > parent_score + self.config.noise
+            noise = self.config.noise
+            # keep_better (owner decisions): beat the parent's pass rate beyond the noise allowance; with
+            # pass rates equal within the noise, the mean share of passed hidden cases breaks the tie.
+            if parent is None:
+                keep = True
+            else:
+                before = self.state['nodes'][parent]
+                keep = score > before['score'] + noise or (
+                    abs(score - before['score']) <= noise and share > before.get('share', 0) + noise)
             info['status'] = 'archived' if keep else 'discarded'
             if keep:
                 self.state['archive'].append(node)
@@ -295,6 +309,7 @@ class Loop:
     # --- self-improvement job (S7) ---------------------------------------------
     def diagnose(self, parent: str, out: Path) -> str:
         info = self.state['nodes'][parent]
+        # Only training sessions reach the diagnosis (owner decision): validation stays unseen.
         train = [item for item in info['results'].values() if item['split'] == Split.TRAIN.value]
         failed = [item for item in train if not item['passed']] or train
         sample = random.choice(failed)
@@ -302,11 +317,17 @@ class Loop:
         history_file = task_dir / 'chat_history.md'
         history = history_file.read_text(errors='replace') if history_file.exists() else '(no chat history)'
         code = '\n\n'.join(f'### {path}\n{body.decode("utf-8", "replace")}' for path, body in self.snapshot(parent).files)
-        system = ('You analyse a self-improving coding agent. From its code and one task log, find the most '
+        system = ('You analyse a self-improving agent that solves coding, browser automation, application and '
+                  'long-horizon tasks in a repository. From its code and one task log, find the most '
                   'important weakness of the agent itself (tools, prompts, workflow, testing habits), not of the '
                   'single solution. Answer with the improvement tool.')
-        user = (f'Agent code:\n{code}\n\nTask {sample["task"]}: passed={sample["passed"]}, rounds={sample.get("rounds")}.'
-                f'\n\nTask log (end):\n{history[-40_000:]}')
+        task = next((item for item in self.tasks if item.id == sample['task']), None)
+        failed = ', '.join(f'{item["case"]} ({item["reason"].split(":")[0]})' for item in sample.get('failed_cases', []))
+        user = (f'Agent code:\n{code}\n\nTask {sample["task"]} ({sample.get("domain")}): passed={sample["passed"]}, '
+                f'hidden cases passed {sample.get("cases_passed")}/{sample.get("cases_total")}, '
+                f'rounds={sample.get("rounds")}.\nFailed hidden case names: {failed or "none"}'
+                + (f'\n\nTask statement:\n{task.statement()}' if task else '')
+                + f'\n\nTask log (end):\n{history[-40_000:]}')
         tool = FunctionTool('improvement', 'Describe the weakness and the change to make.', {
             'type': 'object', 'required': ['diagnosis', 'problem_statement'], 'additionalProperties': False,
             'properties': {'diagnosis': {'type': 'string'}, 'problem_statement': {'type': 'string'}}})
@@ -442,14 +463,13 @@ def main(argv=None) -> None:
     run.add_argument('--url', required=True)
     run.add_argument('--model', required=True)
     defaults = LoopConfig('', '')
-    for field_name in ('generations', 'workers', 'seeds', 'rounds', 'extension_rounds', 'hard_rounds',
+    for field_name in ('generations', 'workers', 'task_seed', 'rounds', 'extension_rounds', 'hard_rounds',
                        'completion_limit'):
         run.add_argument(f'--{field_name.replace("_", "-")}', type=int, default=getattr(defaults, field_name))
     run.add_argument('--context-tokens', type=int, default=None)
     run.add_argument('--noise', type=float, default=defaults.noise)
     run.add_argument('--eval-timeout', type=float, default=defaults.eval_timeout)
-    run.add_argument('--families', default=','.join(defaults.families))
-    run.add_argument('--difficulties', default=','.join(defaults.difficulties))
+    run.add_argument('--tasks', default='', help='comma-separated task ids (default: the whole catalog)')
     run.add_argument('--approval-mode', choices=APPROVAL_MODES, default=defaults.approval_mode)
     run.add_argument('--high-risk', choices=HIGH_RISK, default=defaults.high_risk)
     for name in ('review', 'approve', 'reject'):
@@ -461,10 +481,12 @@ def main(argv=None) -> None:
     if args.command == 'build-images':
         build_images()
     elif args.command == 'run':
-        config = LoopConfig(args.url, args.model, args.generations, args.workers, tuple(args.families.split(',')),
-                            tuple(args.difficulties.split(',')), args.seeds, args.noise, args.approval_mode,
-                            args.high_risk, args.rounds, args.extension_rounds, args.hard_rounds,
-                            args.completion_limit, args.context_tokens, args.eval_timeout)
+        config = LoopConfig(args.url, args.model, generations=args.generations, workers=args.workers,
+                            tasks=tuple(item for item in args.tasks.split(',') if item), task_seed=args.task_seed,
+                            noise=args.noise, approval_mode=args.approval_mode, high_risk=args.high_risk,
+                            rounds=args.rounds, extension_rounds=args.extension_rounds, hard_rounds=args.hard_rounds,
+                            completion_limit=args.completion_limit, context_tokens=args.context_tokens,
+                            eval_timeout=args.eval_timeout)
         loop = Loop(args.run_dir.resolve(), args.workspaces.resolve(), config)
         try:
             loop.run()

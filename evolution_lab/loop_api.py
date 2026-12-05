@@ -16,6 +16,7 @@ import time
 from fastapi import APIRouter, HTTPException, Query
 
 from .agent_container import AGENT_IMAGE, MEMORY, PROXY_URL
+from .loop_tasks import DOMAIN_TITLES, load_catalog
 from .snapshot_archive import read_snapshot_archive
 
 
@@ -25,14 +26,20 @@ _TASK = re.compile(r'(?P<family>.+)-(?P<level>L\d+)-s(?P<seed>\d+)-(?P<split>tra
 
 
 def task_label(name: str) -> dict:
-    """Readable parts of a task id such as ``invoice-calculator-L1-s0-train``."""
+    """Title and domain of a catalog task, or readable parts of an old generated id such as
+    ``invoice-calculator-L1-s0-train``."""
+    task = _catalog().get(name)
+    if task is not None:
+        return {'title': task.title, 'domain': task.domain, 'domain_title': DOMAIN_TITLES[task.domain],
+                'summary': task.summary}
     match = _TASK.fullmatch(name)
     if match is None:
         return {'title': name}
     return {'title': match['family'].replace('-', ' ').title(), 'family': match['family'],
             'level': match['level'], 'variant': int(match['seed']) + 1}
-TOOLING = ('Python 3.13 with pip', 'openai and httpx Python packages', 'git', 'build-essential (gcc, make)',
-           'Node.js and npm', 'curl', 'ripgrep')
+TOOLING = ('Python 3.13 with pip', 'openai, httpx and pytest Python packages',
+           'Playwright for Python with Chromium', 'git', 'build-essential (gcc, make)', 'Node.js and npm', 'curl',
+           'ripgrep')
 
 
 def agent_environment(config: dict, session: str) -> dict:
@@ -50,7 +57,8 @@ def agent_environment(config: dict, session: str) -> dict:
             {'path': '/work/agent', 'access': 'read-write', 'note': 'the agent\'s own code; captured as the child'
              if improve else 'the agent\'s own code; changes are discarded'},
             {'path': '/work/task' if not improve else '/work/agent', 'access': 'read-write',
-             'note': 'repository the agent works on'},
+             'note': 'task repository (starter code and visible tests); captured and evaluated offline'
+             if not improve else 'repository the agent works on'},
             {'path': '/work/problem.md', 'access': 'read-write', 'note': 'problem statement'},
             {'path': '/work/chat_history.md', 'access': 'read-write', 'note': 'agent-written log'},
             {'path': '/home/agent', 'access': 'read-write, executable', 'note': 'home; pip/npm installs; discarded'},
@@ -85,6 +93,19 @@ def _tool_info(path: str, body: bytes) -> dict:
                                     input_schema=value.get('input_schema'), parsed=True)
                         return info
     return info
+
+
+_CATALOG: dict | None = None
+
+
+def _catalog() -> dict:
+    global _CATALOG
+    if _CATALOG is None:
+        try:
+            _CATALOG = {task.id: task for task in load_catalog()}
+        except (OSError, ValueError, KeyError):
+            _CATALOG = {}
+    return _CATALOG
 
 
 class LoopReader:
@@ -126,8 +147,11 @@ class LoopReader:
             items.append({'id': task.name, 'kind': 'task', **task_label(task.name),
                           'live': result is None and self._live(task / 'transcript.jsonl'),
                           'passed': None if result is None else result['passed'],
-                          'split': None if result is None else result['split'],
+                          'split': result['split'] if result else (
+                              _catalog()[task.name].split.value if task.name in _catalog() else None),
                           'rounds': None if result is None else result.get('rounds'),
+                          'cases_passed': None if result is None else result.get('cases_passed'),
+                          'cases_total': None if result is None else result.get('cases_total'),
                           'limit': None if result is None else result.get('limit')})
         return items
 
@@ -151,7 +175,8 @@ class LoopReader:
             sessions = self.sessions(directory, info)
             risk = info.get('risk') or {}
             agents.append({'id': node, 'parent': info['parent'], 'generation': info['generation'],
-                           'status': info['status'], 'score': info['score'], 'archived': node in state['archive'],
+                           'status': info['status'], 'score': info['score'], 'share': info.get('share'),
+                           'archived': node in state['archive'],
                            'live': any(item['live'] for item in sessions), 'risk_high': risk.get('high'),
                            'tasks_done': len(info.get('results', {})),
                            'tasks_passed': sum(1 for item in info.get('results', {}).values() if item['passed'])})
@@ -181,7 +206,8 @@ class LoopReader:
         read = lambda name: (directory / name).read_text(errors='replace') if (directory / name).is_file() else None
         diagnosis = read('diagnosis.json')
         return {'id': node, 'run': run, 'parent': info['parent'], 'generation': info['generation'],
-                'status': info['status'], 'score': info['score'], 'archived': node in state['archive'],
+                'status': info['status'], 'score': info['score'], 'share': info.get('share'),
+                           'archived': node in state['archive'],
                 'children': [key for key, value in state['nodes'].items() if value['parent'] == node],
                 'improve': info.get('improve'), 'risk': info.get('risk'), 'skipped': info.get('skipped', []),
                 'problem_statement': read('problem.md'), 'diagnosis': json.loads(diagnosis) if diagnosis else None,

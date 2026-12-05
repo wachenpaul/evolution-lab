@@ -5,7 +5,7 @@ export type LoopRunSummary = {
   approval_mode: string; stopped: boolean; updated: number; live: boolean;
 };
 export type AgentSummary = {
-  id: string; parent: string | null; generation: number; status: AgentStatus; score: number | null;
+  id: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null;
   archived: boolean; live: boolean; risk_high: boolean | null; tasks_done: number; tasks_passed: number;
 };
 export type LoopRun = {
@@ -14,7 +14,8 @@ export type LoopRun = {
 };
 export type SessionSummary = {
   id: string; kind: 'self_improvement' | 'task'; title: string; live: boolean;
-  passed?: boolean | null; split?: string; level?: string; variant?: number; rounds: number | null; limit: number | null;
+  passed?: boolean | null; split?: string; level?: string; variant?: number;
+  domain?: string; domain_title?: string; summary?: string; cases_passed?: number | null; cases_total?: number | null; rounds: number | null; limit: number | null;
 };
 export type ToolInfo = {
   name: string; description: string; input_schema: { properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | null;
@@ -36,7 +37,7 @@ export type RiskReport = {
   high: boolean; approval_mode: string; decision?: unknown; operator_decision?: unknown;
 };
 export type AgentDetail = {
-  id: string; run: string; parent: string | null; generation: number; status: AgentStatus; score: number | null;
+  id: string; run: string; parent: string | null; generation: number; status: AgentStatus; score: number | null; share?: number | null;
   archived: boolean; children: string[]; improve: { exit_code: number; rounds: number; limit: number; prompt_tokens?: number; completion_tokens?: number } | null;
   risk: RiskReport | null; skipped: unknown[]; problem_statement: string | null; diagnosis: Diagnosis | string | null;
   diff: string | null; sessions: SessionSummary[]; tools: ToolInfo[]; files: FileInfo[];

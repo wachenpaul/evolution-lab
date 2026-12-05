@@ -40,8 +40,8 @@ function Fold({ label, icon, children }: { label: ReactNode; icon?: ReactNode; c
 
 const SPLIT_TITLE: Record<string, string> = { train: 'Training', validation: 'Validation' };
 const SPLIT_HINT: Record<string, string> = {
-  train: 'Counts for the score; the self-improvement diagnosis may study it',
-  validation: 'Counts for the score only; never shown to self-improvement',
+  train: 'Training task: counts for the score; the self-improvement diagnosis may study it',
+  validation: 'Validation task: counts for the score only; never shown to self-improvement',
 };
 
 function Rounds({ session }: { session: SessionSummary }) {
@@ -54,7 +54,8 @@ type TaskGroup = { key: string; title: string; level?: string; variant?: number;
 function groupTasks(sessions: SessionSummary[]): TaskGroup[] {
   const groups = new Map<string, TaskGroup>();
   for (const session of sessions) {
-    const key = session.split ? session.id.slice(0, -(session.split.length + 1)) : session.id;
+    const suffix = `-${session.split}`;
+    const key = session.split && session.id.endsWith(suffix) ? session.id.slice(0, -suffix.length) : session.id;
     const group = groups.get(key) ?? { key, title: session.title, level: session.level, variant: session.variant, items: [] };
     group.items.push(session);
     groups.set(key, group);
@@ -73,6 +74,36 @@ function SplitStatus({ session }: { session: SessionSummary }) {
   </span>;
 }
 
+function Cases({ session }: { session: SessionSummary }) {
+  if (session.cases_total == null) return null;
+  return <span className="tabular-nums" title="Hidden cases passed">{session.cases_passed ?? 0}/{session.cases_total} cases</span>;
+}
+
+/** Catalog tasks: one entry per task, grouped by domain; each task is training or validation. */
+function CatalogSessions({ run, agent, sessions, selected }: { run: string; agent: string; sessions: SessionSummary[]; selected: string | null }) {
+  const domains = new Map<string, SessionSummary[]>();
+  for (const session of sessions) {
+    if (session.kind === 'self_improvement') continue;
+    const key = session.domain_title ?? 'Other';
+    domains.set(key, [...(domains.get(key) ?? []), session]);
+  }
+  return <>{[...domains.entries()].map(([domain, items]) => <div key={domain} className="mt-2 flex flex-col gap-1">
+    <p className="px-3 text-xs font-medium text-muted-foreground">{domain}</p>
+    {items.map((session) => <a key={session.id} href={hrefs.agent(run, agent, 'sessions', session.id)} title={session.summary ?? session.id}
+      aria-current={selected === session.id ? 'page' : undefined}
+      className={cn('flex flex-col gap-1 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted/60', selected === session.id && 'bg-muted')}>
+      <span className="flex items-center gap-2">
+        {session.live ? <PulseDot /> : <PassIcon passed={session.passed} />}
+        <span className="min-w-0 flex-1 truncate font-medium">{session.title}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {session.split && <Badge variant="outline" title={SPLIT_HINT[session.split]}>{SPLIT_TITLE[session.split] ?? session.split}</Badge>}
+        <Cases session={session} /><Rounds session={session} />
+      </span>
+    </a>)}
+  </div>)}</>;
+}
+
 function SessionList({ run, agent, sessions, selected }: { run: string; agent: string; sessions: SessionSummary[]; selected: string | null }) {
   const improve = sessions.filter((item) => item.kind === 'self_improvement');
   const groups = groupTasks(sessions.filter((item) => item.kind !== 'self_improvement'));
@@ -85,7 +116,7 @@ function SessionList({ run, agent, sessions, selected }: { run: string; agent: s
       </span>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><Badge variant="secondary"><Lightbulb />self-improvement</Badge><Rounds session={session} /></span>
     </a>)}
-    {groups.map((group) => {
+    {sessions.some((item) => item.domain) ? <CatalogSessions run={run} agent={agent} sessions={sessions} selected={selected} /> : groups.map((group) => {
       const current = group.items.some((item) => item.id === selected);
       const target = group.items.find((item) => item.live) ?? group.items[0];
       return <a key={group.key} href={hrefs.agent(run, agent, 'sessions', target.id)} title={group.key} aria-current={current ? 'page' : undefined}
@@ -392,7 +423,8 @@ export function AgentPage({ client, run, agent, tab, session }: { client: LoopCl
       {data.archived && <Badge variant="secondary">in archive</Badge>}
       <span className="text-sm text-muted-foreground">Generation {data.generation}</span>
       {data.parent && <span className="text-sm text-muted-foreground">Parent <a className="font-mono underline underline-offset-2 hover:text-foreground" href={hrefs.agent(run, data.parent)}>{data.parent}</a></span>}
-      <span className="ml-auto text-2xl font-semibold tabular-nums">{percent(data.score)}<span className="ml-1 text-xs font-normal text-muted-foreground">score</span></span>
+      <span className="ml-auto text-2xl font-semibold tabular-nums" title="Share of tasks with every hidden case passed">{percent(data.score)}<span className="ml-1 text-xs font-normal text-muted-foreground">tasks solved</span>
+        {data.share != null && <span className="ml-3 text-base font-medium" title="Mean share of hidden cases passed (tie-breaker)">{percent(data.share)}<span className="ml-1 text-xs font-normal text-muted-foreground">cases</span></span>}</span>
     </header>
     <Tabs value={tab} onValueChange={(value) => { window.location.hash = hrefs.agent(run, agent, value as AgentTab); }} className="min-h-0 flex-1">
       <TabsList>{AGENT_TABS.map((value) => <TabsTrigger key={value} value={value}>{TAB_LABELS[value]}{value === 'sessions' && live && <PulseDot className="ml-1" />}</TabsTrigger>)}</TabsList>

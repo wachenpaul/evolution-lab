@@ -44,3 +44,12 @@
   - The candidate container reaches the internet through an egress proxy container that refuses private, loopback and link-local addresses. Only HTTP and HTTPS pass.
   - The agent runs as an ordinary user. pip and npm install into its home directory, and the image ships Python, git, compilers and Node.
   - Children are first scored on the coding families `normalize-tags` and `invoice-calculator`. The browser families follow in a later step.
+- Loop task catalog (owner, 2026-12-05). The generated families `normalize-tags` and `invoice-calculator` are too easy and too loosely checked for the loop, so a hand-built catalog replaces them:
+  - About 12 tasks, three in each domain: coding, browser use, application development and long-horizon work.
+  - Every task is a small multi-file repository, partly finished or buggy, with a few visible example tests. A hidden check runs many cases, including edge cases and randomized inputs, against the trusted reference behaviour.
+  - Training and validation are split by task: each domain has training tasks and at least one validation task. Only training sessions go to the self-improvement diagnosis. Both splits count toward the score. This replaces the paired training and validation runs of one task in the unattended-campaign rule above.
+  - Browser tasks: the agent writes Playwright automation against a local web app in its repository. The check runs it offline against hidden variants of that app, with other data and changed layouts. The agent image ships Chromium and Playwright.
+  - Application tasks are checked the same way, through HTTP and browser cases against the app the agent built.
+  - A task passes only when every hidden case passes. The share of passed cases is recorded, shown and used as a tie-breaker. When the pass rates are equal within the noise allowance, a child is kept only if its mean case share beats its parent's by more than the noise allowance.
+  - The Aider Polyglot benchmark (`polyglot/`) is connected later, through the same agent and evaluation containers rather than the upstream Docker code.
+  - Reference solutions and hidden checks must stay unreachable for the agent, which has internet access. The owner makes the GitHub repository private. Hidden task parts are pushed only once the repository reports itself private.

@@ -18,7 +18,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENT_IMAGE = 'evolution-lab/dgm-agent:1'
+AGENT_IMAGE = 'evolution-lab/dgm-agent:2'
 PROXY_IMAGE = 'evolution-lab/egress-proxy:1'
 PROXY_NAME = 'evolution-lab-egress'
 EGRESS_NETWORK = 'evolution-lab-egress'

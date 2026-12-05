@@ -1,0 +1,2 @@
+{"id": "sample-median", "title": "Sample Median", "domain": "coding", "split": "train",
+ "summary": "Framework fixture: median of a list.", "case_timeout": 20, "timeout": 120}
