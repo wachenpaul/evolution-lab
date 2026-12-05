@@ -61,8 +61,12 @@ test('confirms a stop and displays the server acknowledgement', async ({ page })
 test('keeps the active view and keyboard focus at a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/benchmarks');
+  // At this width the navigation lives in a sheet behind the sidebar toggle, which closes after each navigation.
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
   await connect(page);
-  await page.getByRole('link', { name: 'Benchmarks', exact: true }).click();
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Benchmarks', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   const heading = page.getByRole('heading', { name: 'Benchmarks', exact: true });
   await expect(heading).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Benchmark factory', exact: true })).toBeVisible();

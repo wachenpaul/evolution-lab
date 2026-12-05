@@ -2,13 +2,13 @@ import {
   Activity, Archive, Beaker, BookOpen, Boxes, ChevronRight, ChevronsUpDown, CircleHelp, FlaskConical, GitFork, LayoutGrid, Radio, Settings2,
   SlidersHorizontal, Waypoints, type LucideIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { AgentStatusIcon } from '@/components/loop-bits';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton,
-  SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail,
+  SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
 } from '@/components/ui/sidebar';
 import type { LoopRun, LoopRunSummary } from '@/loop/types';
 import { hrefs, type LegacyPage, type Route } from '@/route';
@@ -66,6 +66,9 @@ function RunSwitcher({ runs, current }: { runs: LoopRunSummary[]; current: strin
 export function AppSidebar({ route, runs, runId, run, status }: {
   route: Route; runs: LoopRunSummary[]; runId: string | null; run: LoopRun | null; status: string;
 }) {
+  const { setOpenMobile } = useSidebar();
+  const routeKey = JSON.stringify(route);
+  useEffect(() => { setOpenMobile(false); }, [routeKey, setOpenMobile]);  // the mobile sheet closes after navigation
   const generations = useMemo(() => {
     const map = new Map<number, LoopRun['agents']>();
     for (const agent of run?.agents ?? []) map.set(agent.generation, [...(map.get(agent.generation) ?? []), agent]);
