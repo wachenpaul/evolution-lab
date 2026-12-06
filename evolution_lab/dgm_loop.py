@@ -212,7 +212,10 @@ class Loop:
             sockets.mkdir(parents=True, exist_ok=True)
             sockets.chmod(0o755)
             rules = RoundRules(self.config.rounds, self.config.extension_rounds, self.config.hard_rounds)
-            transcript = (out / 'transcript.jsonl').open('a', encoding='utf-8')
+            log = out / 'transcript.jsonl'
+            if log.exists():  # an interrupted earlier attempt of this session is kept beside the new one
+                log.rename(out / f'transcript.{int(log.stat().st_mtime)}.jsonl')
+            transcript = log.open('w', encoding='utf-8')
             sent = [0]
 
             def observe(record: RoundRecord) -> None:
@@ -262,7 +265,7 @@ class Loop:
         skipped: list[str] = []
         repo, summary = self.agent_job(
             f'{node}-{task.id}', node, snapshot, task.repo_files(), '/work/task', problem, problem, out,
-            lambda root, workspace: read_snapshot_archive(root.capture(workspace, skipped=skipped, top='task')))
+            lambda root, workspace: read_snapshot_archive(root.capture(workspace, skipped=skipped, top='task'), top='task'))
         score = {'passed': False, 'cases_total': None, 'cases_passed': 0, 'failed_cases': [], 'failures_omitted': 0}
         if repo is not None and not self.stopped():
             evaluation_dir = out / 'evaluation'

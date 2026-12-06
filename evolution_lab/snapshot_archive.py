@@ -1,7 +1,8 @@
 """Read an artifact-only tar export without materializing it on a filesystem.
 
 A trusted supervisor captures the bytes after it has verified process exit.
-The archive lists regular files and symbolic links below ``agent/``. Links are
+The archive lists regular files and symbolic links below one top directory, ``agent/`` by
+default. Links are
 recorded as target text and are never resolved here. Source provenance cannot
 be inferred from archive bytes.
 
@@ -63,18 +64,18 @@ def _encode(members: list[tuple[str, bytes | None, str | None]], executable: fro
 
 
 def write_snapshot_archive(files: tuple[tuple[str, bytes], ...], *, links: tuple[tuple[str, str], ...] = (),
-                           executable: frozenset[str] = frozenset()) -> bytes:
+                           executable: frozenset[str] = frozenset(), top: str = 'agent') -> bytes:
     """Encode a canonical tar from already captured file bytes and link targets."""
     if type(files) is not tuple or type(links) is not tuple:
         raise SnapshotError('expected immutable snapshot entries')
-    identify(files, links=links, executable=executable)
+    identify(files, links=links, executable=executable, top=top)
     members = [(path, body, None) for path, body in files] + [(path, None, target) for path, target in links]
     return _encode(sorted(members, key=lambda item: item[0]), frozenset(executable))
 
 
 def read_snapshot_archive(archive: bytes, *, max_files: int | None = None,
                           max_file_bytes: int | None = None,
-                          max_total_bytes: int | None = None) -> SnapshotArchive:
+                          max_total_bytes: int | None = None, top: str = 'agent') -> SnapshotArchive:
     """Return a validated snapshot or reject the entire export. Caps are optional."""
     if type(archive) is not bytes or len(archive) < _END_SIZE or len(archive) % _BLOCK_SIZE:
         raise SnapshotError('invalid tar archive length')
@@ -98,7 +99,7 @@ def read_snapshot_archive(archive: bytes, *, max_files: int | None = None,
     except (tarfile.TarError, UnicodeError, EOFError, OSError):
         raise SnapshotError('invalid tar archive') from None
     identity = identify(files, links=links, executable=executable, max_files=max_files,
-                        max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes)
+                        max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes, top=top)
     files.sort()
     links.sort()
     snapshot = SnapshotArchive(identity, tuple(files), tuple(links), frozenset(executable))

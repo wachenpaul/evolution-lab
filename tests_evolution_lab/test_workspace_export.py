@@ -45,6 +45,20 @@ class WorkspaceExportTests(unittest.TestCase):
         self.assertEqual(snapshot.identity, identify(expected))
         self.assertNotIn(b'private fixture marker', first)
 
+    def test_a_task_tree_round_trips_under_its_own_top_directory(self):
+        task = self.workspace / 'task'
+        (task / 'src').mkdir(parents=True)
+        (task / 'src' / 'engine.py').write_bytes(b'# synthetic task source\n')
+        (task / 'run.sh').write_bytes(b'#!/bin/sh\n')
+        (task / 'run.sh').chmod(0o755)
+        (self.agent / 'config.txt').write_bytes(b'agent file stays outside\n')
+        snapshot = read_snapshot_archive(self.capture(top='task'), top='task')
+        self.assertEqual(snapshot.files, (('task/run.sh', b'#!/bin/sh\n'),
+                                          ('task/src/engine.py', b'# synthetic task source\n')))
+        self.assertEqual(snapshot.executable, frozenset({'task/run.sh'}))
+        with self.assertRaises(SnapshotError):
+            read_snapshot_archive(self.capture(top='task'))  # an agent reader rejects a task tree
+
     def test_links_are_kept_as_text_hardlinks_as_files_and_special_files_skipped(self):
         external = self.workspace / 'external.txt'
         external.write_bytes(b'private fixture marker\n')

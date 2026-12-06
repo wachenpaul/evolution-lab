@@ -35,9 +35,9 @@ def storable_name(name: object) -> bool:
     return True
 
 
-def _agent_path(path: str, *, file: bool = True) -> str:
-    if not isinstance(path, str) or not (path.startswith('agent/') or (not file and path == 'agent')):
-        raise SnapshotError('expected an explicit agent/ relative path')
+def _agent_path(path: str, *, file: bool = True, top: str = 'agent') -> str:
+    if not isinstance(path, str) or not (path.startswith(f'{top}/') or (not file and path == top)):
+        raise SnapshotError(f'expected an explicit {top}/ relative path')
     if not all(storable_name(component) for component in path.split('/')):
         raise SnapshotError('path component cannot be stored in a snapshot')
     return path
@@ -69,14 +69,17 @@ class SnapshotIdentity:
 
 def identify(files: Iterable[tuple[str, bytes]], *, links: Iterable[tuple[str, str]] = (),
              executable: Iterable[str] = (), max_files=None, max_file_bytes=None,
-             max_total_bytes=None) -> SnapshotIdentity:
+             max_total_bytes=None, top: str = 'agent') -> SnapshotIdentity:
     """Versioned canonical identity: path, kind, length and SHA-256 of each entry.
 
     A link's length and digest cover its UTF-8 target text. This is not a
     content safety check or attestation that the exporter captured the complete
     executable dependency set. Runtime and checkpoint identity must be pinned
-    separately; approval and snapshot storage are outside this module.
+    separately; approval and snapshot storage are outside this module. Every
+    path lies below ``top``: agent/ for agents, task/ for a task repository.
     """
+    if not storable_name(top):
+        raise SnapshotError('invalid snapshot top directory')
     # Each cap is optional; None means unlimited (owner decision 2026-12-05).
     for name, value in [('max_files', max_files), ('max_file_bytes', max_file_bytes),
                         ('max_total_bytes', max_total_bytes)]:
@@ -92,7 +95,7 @@ def identify(files: Iterable[tuple[str, bytes]], *, links: Iterable[tuple[str, s
         nonlocal total
         if max_files is not None and len(entries) >= max_files:
             raise SnapshotError('too many files')
-        path = _agent_path(path)
+        path = _agent_path(path, top=top)
         if path in seen or path in directories:
             raise SnapshotError('duplicate or file-directory collision')
         segments = path.split('/')

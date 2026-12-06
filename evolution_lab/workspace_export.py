@@ -146,6 +146,6 @@ def capture_workspace(workspace_fd: int, *, limits: ExportLimits = ExportLimits(
         root_mount = _mount_id(workspace_fd)
         with _owned_fd(os.open(top, reference_flags, dir_fd=workspace_fd)) as root:
             walk(root, top, 0, workspace_fd, top)
-        return write_snapshot_archive(tuple(files), links=tuple(links), executable=frozenset(executable))
+        return write_snapshot_archive(tuple(files), links=tuple(links), executable=frozenset(executable), top=top)
     except OSError:
         raise SnapshotError('workspace could not be captured safely') from None
